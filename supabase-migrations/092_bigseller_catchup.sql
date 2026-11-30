@@ -72,10 +72,10 @@ BEGIN
     FROM public.bigseller_export_batches WHERE kind = 'normal';
   IF v_last IS NOT NULL AND p_from <> v_last THEN
     RAISE EXCEPTION 'มีการ export ช่วงนี้ไปแล้ว (ล่าสุดถึง movement %) — โหลดใหม่แล้วลองอีกครั้ง', v_last
-      USING ERRCODE = '40001';
+      USING ERRCODE = '55000';
   END IF;
   IF p_carried_from IS NOT NULL AND p_carried_from IS DISTINCT FROM v_lastb THEN
-    RAISE EXCEPTION 'รอบก่อนหน้าเปลี่ยนไปแล้ว — โหลดใหม่แล้วลองอีกครั้ง' USING ERRCODE = '40001';
+    RAISE EXCEPTION 'รอบก่อนหน้าเปลี่ยนไปแล้ว — โหลดใหม่แล้วลองอีกครั้ง' USING ERRCODE = '55000';
   END IF;
   IF p_to < p_from THEN
     RAISE EXCEPTION 'ช่วง movement ไม่ถูกต้อง' USING ERRCODE = '22023';
@@ -117,7 +117,7 @@ DECLARE
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('bigseller_export_batches'));
   IF EXISTS (SELECT 1 FROM public.bigseller_export_batches WHERE kind = 'catchup') THEN
-    RAISE EXCEPTION 'ทำรอบเก็บตกไปแล้ว — โหลดไฟล์เดิมได้จากรายการรอบ' USING ERRCODE = '40001';
+    RAISE EXCEPTION 'ทำรอบเก็บตกไปแล้ว — โหลดไฟล์เดิมได้จากรายการรอบ' USING ERRCODE = '55000';
   END IF;
   INSERT INTO public.bigseller_export_batches (
     created_by, created_by_email, from_movement_id, to_movement_id,
