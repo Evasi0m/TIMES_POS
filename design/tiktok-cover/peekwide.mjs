@@ -5,8 +5,11 @@ import { tickSvg } from './tickLogo.mjs';
 import fs from 'node:fs';
 
 const W = 2610, H = 1000, CX = W / 2;
-const LW = 812;              // top edge of the wall
-const SZ = 930, K = SZ / 512; // TICK size on the page
+// Safe zone measured from the live TikTok profile (iPhone, banner shown 1184x453):
+// Dynamic Island ends at y≈326, side buttons span x<540 / x>1770, the name starts at y≈771.
+const LW = 680;              // top edge of the wall
+const SZ = 590, K = SZ / 512; // TICK size on the page
+const F = SZ / 930;           // scale for props tuned at the original size
 const TX = CX - SZ / 2, TY = LW - SZ * .655;
 const ROT = -4;               // head tilt, pivot on the wall line
 const LOOK = [-4, -12];
@@ -44,7 +47,7 @@ const LWl = (LW - TY) / K;
 // onto the wall face (y>0), so it is widest right at the bend.
 const HAND = 'M-66 6C-68 -22 -42 -44 0 -44C42 -44 68 -22 66 6C64 26 44 40 0 40C-44 40 -64 26 -66 6Z';
 function hand(x, rot, flip = 1) {
-  return `<g transform="translate(${x} ${LW}) rotate(${rot}) scale(${flip * 1.12} 1.12)">
+  return `<g transform="translate(${x} ${LW}) rotate(${rot}) scale(${flip * 1.12 * F} ${1.12 * F})">
     <!-- contact shadow on the wall face, cast down-right -->
     <ellipse cx="9" cy="40" rx="54" ry="9" fill="#9a4a1c" opacity=".34" filter="url(#b5)"/>
     <ellipse cx="${12 * flip}" cy="30" rx="64" ry="22" fill="#9a4a1c" opacity=".16" filter="url(#b14)"/>
@@ -120,7 +123,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" 
 
 <!-- ===== TICK's soft shadow on the backdrop (down-right) ===== -->
 <g clip-path="url(#above)" opacity=".2">
-  <g transform="translate(64 34) rotate(${ROT} ${CX} ${LW}) translate(${TX} ${TY}) scale(${K})">
+  <g transform="translate(${64 * F} ${34 * F}) rotate(${ROT} ${CX} ${LW}) translate(${TX} ${TY}) scale(${K})">
     <path d="${oct()}" fill="#9a4a20" filter="url(#b24)"/></g>
 </g>
 
@@ -132,7 +135,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" 
 </g>
 
 <!-- two quiet sparkles on the lit side -->
-${sparkle(CX - 470, 330, 1.7, .95)}${sparkle(CX - 400, 250, .9, .8)}
+${sparkle(CX - 330, 470, 1.3, .95)}${sparkle(CX - 282, 408, .7, .8)}
 
 <!-- ===== low wall ===== -->
 <rect x="0" y="${LW}" width="${W}" height="${H - LW}" fill="url(#wallFace)"/>
@@ -147,7 +150,7 @@ ${sparkle(CX - 470, 330, 1.7, .95)}${sparkle(CX - 400, 250, .9, .8)}
 <rect x="0" y="${LW}" width="${W}" height="${H - LW}" filter="url(#grain)" opacity=".035"/>
 
 <!-- ===== hands (in front of the body, gripping the edge) ===== -->
-${hand(CX - 232, -3, 1)}${hand(CX + 212, 4, -1)}
+${hand(CX - 232 * F, -3, 1)}${hand(CX + 212 * F, 4, -1)}
 </svg>`;
 
 fs.writeFileSync('peekwide2.svg', svg);
