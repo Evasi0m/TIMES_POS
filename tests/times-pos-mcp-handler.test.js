@@ -50,6 +50,9 @@ function makeDeps(over = {}) {
     searchTiktokSkus: async () => [
       { tiktok_sku_id: 'a', seller_sku: 'EFR-539DE-2A', product_name: 'Edifice', quantity: 3 },
       { tiktok_sku_id: 'b', seller_sku: 'GA-2100-1A', product_name: 'G' },
+      { tiktok_sku_id: 'c', seller_sku: 'EFR-539DE', product_name: 'Edifice series' },
+      { tiktok_sku_id: 'd', seller_sku: 'EFR-539D-1A', product_name: 'Edifice other' },
+      { tiktok_sku_id: 'e', seller_sku: 'DW-5600BB-1', product_name: 'G' },
     ],
     mirrorToTiktok: vi.fn(async (items) => items.map((i) => ({ product_id: i.product_id, status: i.skip ? 'skipped' : 'ok' }))),
     ...over,
@@ -208,8 +211,12 @@ describe('preview → commit', () => {
 describe('search tools', () => {
   it('search_tiktok_skus keeps same-model SKUs only', async () => {
     const { data } = await call(makeDeps(), 'search_tiktok_skus', { query: 'EFR-539DE-2AVUDF' });
-    expect(data.skus.map((s) => s.seller_sku)).toEqual(['EFR-539DE-2A']);
+    expect(data.skus.map((s) => [s.seller_sku, s.match])).toEqual([
+      ['EFR-539DE-2A', 'same_model'], ['EFR-539DE', 'series_listing'], ['EFR-539D-1A', 'other_model'],
+    ]);
     expect(data.skus[0].same_model).toBe(true);
+    const ubb = await call(makeDeps(), 'search_tiktok_skus', { query: 'DW-5600UBB-1DR' });
+    expect(ubb.data.skus.every((s) => s.match !== 'same_model')).toBe(true);
   });
 
   it('search_products returns TikTok links', async () => {

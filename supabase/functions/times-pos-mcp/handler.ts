@@ -9,6 +9,7 @@ import {
   buildPreview,
   canonicalBill,
   candidatePrefixes,
+  tiktokSearchVariants,
   digits,
   nameKey,
   normalizeBill,
@@ -46,7 +47,7 @@ export interface Deps {
   cmgSupplier(): Promise<{ id: number; business_name?: string | null; tax_id?: string | null } | null>;
   /** Run commit_receive_bill as the agent's user, in one transaction. */
   commitAsUser(userId: string, payload: unknown): Promise<{ receive_order: { id: number }; lines: CommitResultLine[] }>;
-  searchTiktokSkus(query: string): Promise<Record<string, unknown>[]>;
+  searchTiktokSkus(query: string, variants: string[]): Promise<Record<string, unknown>[]>;
   mirrorToTiktok(items: Record<string, unknown>[]): Promise<Record<string, unknown>[]>;
   sha256(text: string): Promise<string>;
   now(): Date;
@@ -328,11 +329,20 @@ async function toolSearchTiktok(deps: Deps, args: { query?: string }) {
   if (query.length < 3) throw new ToolError('query อย่างน้อย 3 ตัวอักษร');
   const norm = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const q = norm(query);
-  const skus = await deps.searchTiktokSkus(query);
+  const skus = await deps.searchTiktokSkus(query, tiktokSearchVariants(query));
+  // 3 = same model (rest of the code is only a letter suffix: GA-2100-1A1 ⟵ GA-2100-1A1DR)
+  // 2 = series listing (SKU is a shorter code of the model: GA-2100VB ⟵ GA-2100VB-1ADR)
+  // 1 = same series family, different model — shown so the user can compare
+  const series = norm(candidatePrefixes(query).slice(-1)[0] || query.slice(0, 6));      // EFR-539
   const scored = skus
     .map((s) => {
       const sku = norm(s.seller_sku);
-      const score = !sku ? 0 : q.startsWith(sku) || sku.startsWith(q) ? 2 : sku.includes(q.slice(0, 6)) ? 1 : 0;
+      let score = 0;
+      if (sku && sku.length >= 4) {
+        if (sku === q || (q.startsWith(sku) && /^[A-Z]+$/.test(q.slice(sku.length)))) score = 3;
+        else if (q.startsWith(sku)) score = 2;
+        else if (series.length >= 4 && sku.startsWith(series)) score = 1;
+      }
       return { s, score };
     })
     .filter((x) => x.score > 0)
@@ -341,7 +351,9 @@ async function toolSearchTiktok(deps: Deps, args: { query?: string }) {
     .map(({ s, score }) => ({
       tiktok_sku_id: s.tiktok_sku_id, tiktok_product_id: s.tiktok_product_id, seller_sku: s.seller_sku,
       product_name: s.product_name, warehouse_id: s.warehouse_id, tiktok_stock: s.quantity ?? null,
-      image_url: s.image_url ?? s.sku_image_url ?? null, same_model: score === 2,
+      image_url: s.image_url ?? s.sku_image_url ?? null,
+      same_model: score === 3,
+      match: score === 3 ? 'same_model' : score === 2 ? 'series_listing' : 'other_model',
     }));
   return { query, skus: scored, note: scored.length ? undefined : 'ไม่พบ listing ที่ตรงรุ่น — ถ้าเป็นสินค้าใหม่ใช้ tiktok_skip' };
 }

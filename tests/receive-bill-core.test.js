@@ -11,6 +11,7 @@ import {
   resolveCommit,
   startOfTodayBangkok,
   tiktokSkuFitsProduct,
+  tiktokSearchVariants,
 } from '../supabase/functions/_shared/receive-bill-core.ts';
 
 // Real bill 1312365270 (10.12.2026), shortened: line 8 is the free watch box.
@@ -222,6 +223,16 @@ describe('helpers', () => {
     expect(tiktokSkuFitsProduct('EFV-C110DC-1ADF', 'EFV-C110DC')).toBe(true);
     expect(tiktokSkuFitsProduct('DW-5600UBB-1DR', 'DW-5600BB-1')).toBe(false);
     expect(tiktokSkuFitsProduct('GA-100-1A1', null)).toBe(false);
+  });
+
+  it('tiktokSearchVariants drops distributor suffixes', () => {
+    expect(tiktokSearchVariants('GA-2100-1A1DR')).toEqual(['GA-2100-1A1DR', 'GA-2100-1A1', 'GA-2100']);
+    const efv = tiktokSearchVariants('EFV-550D-1AVUDF');
+    expect(efv[0]).toBe('EFV-550D-1AVUDF');
+    expect(efv).toContain('EFV-550D-1A');
+    expect(efv).toContain('EFV-550D');
+    expect(efv.length).toBeLessThanOrEqual(10);
+    expect(tiktokSearchVariants('GBD-200-2DR')).toContain('GBD-200-2');
   });
 
   it('candidatePrefixes', () => {

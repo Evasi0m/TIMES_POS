@@ -140,6 +140,36 @@ export function tiktokSkuFitsProduct(productName: string, sellerSku: string | nu
   return alnum(productName).startsWith(sku);
 }
 
+// Distributor suffixes CMG/POS codes carry but TikTok seller SKUs drop
+// (GA-2100-1A1DR → GA-2100-1A1). Same list as src/lib/fuzzy-match.js.
+const SKU_SUFFIXES = [
+  'DR', 'VDF', 'UDF', 'ER', 'EF', 'JF', 'GF', 'A', 'JR',
+  'AVDF', 'AUDF', 'VUDF', 'BVUDF', 'VCF', 'DF', 'UD', 'SDF', 'CR', 'PR', 'VDR', 'AER',
+];
+
+/**
+ * TikTok catalog search terms for a model code: the code, the code without a
+ * distributor suffix, and the series (first two parts). Mirrors
+ * posSkuSearchVariants in src/lib/tiktok-receive-match.js.
+ */
+export function tiktokSearchVariants(modelCode: string, max = 10): string[] {
+  const code = String(modelCode || '').trim().toUpperCase();
+  const out: string[] = [];
+  const add = (q: string) => { if (q.length >= 2 && !out.includes(q)) out.push(q); };
+  if (!code) return out;
+  add(code);
+  const parts = code.split('-').filter(Boolean);
+  if (parts.length >= 2) {
+    const last = parts[parts.length - 1];
+    if (SKU_SUFFIXES.includes(last)) add(parts.slice(0, -1).join('-'));
+    for (const suf of [...SKU_SUFFIXES].sort((a, b) => b.length - a.length)) {
+      if (last.length > suf.length && last.endsWith(suf)) add([...parts.slice(0, -1), last.slice(0, -suf.length)].join('-'));
+    }
+    add(parts.slice(0, 2).join('-'));
+  }
+  return out.slice(0, max);
+}
+
 /** Prefixes to search near-miss products for an unmatched model code. */
 export function candidatePrefixes(modelCode: string): string[] {
   const code = String(modelCode || '').trim().toUpperCase();

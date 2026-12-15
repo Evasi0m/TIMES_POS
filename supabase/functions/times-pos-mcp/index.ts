@@ -16,6 +16,8 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 2, idle_timeout: 20 });
 
+let catalogCache: { at: number; skus: Record<string, unknown>[] } | null = null;
+
 const PRODUCT_COLS = sql`id::int AS id, name, barcode, retail_price::float AS retail_price, current_stock`;
 
 async function sha256(text: string): Promise<string> {
@@ -97,9 +99,15 @@ const deps: Deps = {
       return row.r;
     }) as ReturnType<Deps['commitAsUser']>,
 
-  async searchTiktokSkus(query) {
-    const data = await callFunction('tiktok-products-search', { query, page_size: 50, max_pages: 5 });
-    return (data.skus as Record<string, unknown>[]) || [];
+  // tiktok-products-search returns catalog pages, not query matches (the app
+  // filters locally too), so load the whole catalog once and let the handler
+  // filter. Cached per isolate for 5 minutes.
+  async searchTiktokSkus() {
+    if (!catalogCache || Date.now() - catalogCache.at > 5 * 60_000) {
+      const data = await callFunction('tiktok-products-search', { query: '', page_size: 50, max_pages: 20 });
+      catalogCache = { at: Date.now(), skus: (data.skus as Record<string, unknown>[]) || [] };
+    }
+    return catalogCache.skus;
   },
 
   async mirrorToTiktok(items) {
