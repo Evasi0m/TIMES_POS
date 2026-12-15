@@ -13,6 +13,7 @@ import {
   formatBillRowCostConflictError,
 } from '../../lib/ai-receive.js';
 import { isValidCmgInvoiceNo } from '../../lib/cmg-bill-validate.js';
+import { findBillBarcodeMismatch } from '../../lib/receive-submit-preflight.js';
 
 function isTikTokLineReady(row) {
   if (!row || row.tiktok_skip) return true;
@@ -104,6 +105,15 @@ export function collectBillAlerts(bill, {
       onClick: !isJson && bill.previewUrl && onZoom ? () => onZoom(bill.previewUrl) : undefined,
     });
   }
+  if (Array.isArray(bill.droppedLines) && bill.droppedLines.length) {
+    alerts.push({
+      key: 'dropped-non-stock',
+      severity: 'info',
+      message: `ตัดรายการราคา 0 ออก (ไม่เข้าสต็อก): ${bill.droppedLines
+        .map((d) => `${d.model_code || '?'} ×${d.quantity}`)
+        .join(', ')}`,
+    });
+  }
   if (dup) {
     alerts.push({
       key: 'dup',
@@ -118,6 +128,10 @@ export function collectBillAlerts(bill, {
       severity: 'error',
       message: formatBillRowCostConflictError(costConflicts),
     });
+  }
+  const barcodeMismatch = findBillBarcodeMismatch(bill.rows);
+  if (barcodeMismatch) {
+    alerts.push({ key: 'barcode-mismatch', severity: 'error', message: barcodeMismatch });
   }
   const dupProducts = findDuplicateProductRows(bill.rows);
   if (dupProducts.length && !costConflicts.length) {

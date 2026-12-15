@@ -28,7 +28,7 @@ import { sb } from '../../lib/supabase-client.js';
 import { getProductListBundle } from '../../lib/product-catalog-cache.js';
 import { mapError } from '../../lib/error-map.js';
 import { VAT_RATE_DEFAULT, fmtTHB } from '../../lib/money.js';
-import { buildReceiveItems, receiveTotals, grossUnitCost } from '../../lib/ai-receive.js';
+import { receiveTotals, grossUnitCost } from '../../lib/ai-receive.js';
 import { validateBillRowsForSubmit } from '../../lib/receive-submit-preflight.js';
 import { validateRowMath } from '../../lib/cmg-bill-validate.js';
 import { startOfDayBangkok } from '../../lib/date.js';
@@ -82,15 +82,21 @@ import { useRecentReceivesMap, findExistingCmgInvoices } from '../../lib/recent-
 import { saveDraft, loadDraft, clearDraft, base64ToBlob } from '../../lib/ai-draft.js';
 import { useTikTokMirrorCatalog } from '../../hooks/useTikTokMirrorCatalog.js';
 import {
-  buildSyncLine,
-  fetchPosStocks,
   formatMirrorToast,
   getTikTokConnectionStatus,
   isTikTokLineReady,
   mirrorStockToTikTok,
-  persistResolvedRowMappings,
   persistTiktokMatchMapping,
+  syncTikTokProductImages,
 } from '../../lib/tiktok-inventory-sync.js';
+import {
+  buildCommitBillPayload,
+  buildMirrorLinesFromCommit,
+  commitReceiveBill,
+  productIdsNeedingImageSync,
+  resolveRowsFromCommit,
+} from '../../lib/receive-commit.js';
+import { notifyTiktokMappingChanged } from '../../lib/tiktok-mapping-bus.js';
 import { flushDraftNow, resolveMobileBackAction } from './bulk-receive-mobile-back.js';
 
 const AI_PARSE_CHUNK_SIZE = 1;
@@ -676,6 +682,7 @@ export default function BulkReceiveView({ toast, onPhaseChange, confirm }) {
             supplier_invoice_no: String(parsed.supplier_invoice_no || '').trim(),
             bill_subtotal: materialized.bill_subtotal,
             total_qty: materialized.total_qty,
+            droppedLines: materialized.droppedLines || [],
             vat_amount: materialized.vat_amount,
             grand_total: materialized.grand_total,
             validation: materialized.validation,
@@ -887,6 +894,7 @@ export default function BulkReceiveView({ toast, onPhaseChange, confirm }) {
               supplier_invoice_no: String(parsed.supplier_invoice_no || '').trim(),
               bill_subtotal: materialized.bill_subtotal,
               total_qty: materialized.total_qty,
+              droppedLines: materialized.droppedLines || [],
               vat_amount: materialized.vat_amount,
               grand_total: materialized.grand_total,
               validation: materialized.validation,
@@ -1179,16 +1187,6 @@ export default function BulkReceiveView({ toast, onPhaseChange, confirm }) {
 
       setSavingProgress({ done: 0, total: targets.length });
 
-      // M6 fix: pre-validate barcodes against the in-memory catalog. If
-      // a user typed a barcode that already belongs to another product,
-      // the RPC will fail much later with a cryptic unique-violation —
-      // and by then we've already inserted some products and have to
-      // roll back. Catching it up-front lets the user fix the typo while
-      // their entered data is still visible in the ResolveBlock form.
-      const existingBarcodes = new Set(
-        (products || []).map((p) => (p.barcode || '').trim()).filter(Boolean)
-      );
-
       const savedIds = savedIdsThisPass;
       const failed = failedThisPass;
 
@@ -1219,13 +1217,6 @@ export default function BulkReceiveView({ toast, onPhaseChange, confirm }) {
           j === i ? { ...b, saveState: 'saving', saveError: null } : b,
         ));
 
-        // H2 fix: hoist okProducts OUTSIDE the try so the catch block
-        // can roll the inserted rows back if Phase C (the RPC) fails.
-        // Previously, RPC failure left orphan products in the catalog;
-        // retrying then collided on UNIQUE(barcode) or silently
-        // created duplicate-name products.
-        let okProducts = [];
-
         try {
         const inv = bill.supplier_invoice_no?.trim();
         const dupInvoice = inv ? freshDupInvoices.get(inv) : null;
@@ -1234,119 +1225,16 @@ export default function BulkReceiveView({ toast, onPhaseChange, confirm }) {
           throw new Error(preflightError);
         }
 
-        // M4 fix: dedupe new-product rows by trimmed name within this
-        // bill. AI may emit the same unreadable model_code twice for
-        // multi-line bills — without dedupe we'd insert two products
-        // with identical names (no UNIQUE on products.name) and split
-        // the qty across them, which is unrecoverable inventory chaos.
-        const newRowsAll = bill.rows.filter((r) => r.status === 'new' && r.newProduct);
-        const seenName = new Map(); // trimmedName → first row in this bill
-        const newRows = [];
-        const dupRowsToCanonical = new Map(); // uid → canonical-row-uid
-        for (const r of newRowsAll) {
-          const key = r.newProduct.name.trim();
-          if (!key) continue;
-          if (!seenName.has(key)) {
-            seenName.set(key, r);
-            newRows.push(r);
-          } else {
-            dupRowsToCanonical.set(r.uid, seenName.get(key).uid);
-          }
-        }
-
-        // M6 + R2: pre-check barcodes against the catalog AND against
-        // other new-product rows in this same bill. The catalog check
-        // catches user typos against existing products; the within-bill
-        // check catches the user creating two new products with the
-        // same barcode in the same review session — which would slip
-        // past the catalog check (those barcodes aren't in `products`
-        // yet) and only blow up at insert time with a cryptic UNIQUE
-        // violation that takes the whole bill down.
-        const batchBarcodes = new Set();
-        for (const r of newRows) {
-          const bc = (r.newProduct.barcode || '').trim();
-          if (!bc) continue;
-          if (existingBarcodes.has(bc)) {
-            throw new Error(
-              `บาร์โค้ด "${bc}" มีในระบบอยู่แล้ว — กลับไปแก้รายการ "${r.newProduct.name}" ก่อน`
-            );
-          }
-          if (batchBarcodes.has(bc)) {
-            throw new Error(
-              `บาร์โค้ด "${bc}" ซ้ำกับรายการอื่นในบิลนี้ — แก้รายการ "${r.newProduct.name}" ก่อน`
-            );
-          }
-          batchBarcodes.add(bc);
-        }
-
-        // Phase A — insert any rows flagged as new products.
-        // Promise.allSettled so we can clean up partial successes if
-        // one insert fails. (Bug M2 in CmgBillScanModal lore.)
+        // One RPC (migration 096) creates the new products, the receive
+        // order + stock, and the TikTok mappings in a single transaction —
+        // nothing to roll back by hand if a step fails. It also re-checks
+        // duplicate invoice / barcode / product server-side.
         const lineVatApplies = bill.has_vat !== false;
-        const insertResults = await Promise.allSettled(newRows.map((r) => {
-          const grossCost = grossUnitCost(r.unit_cost, lineVatApplies);
-          return sb.from('products').insert({
-            name: r.newProduct.name.trim(),
-            barcode: r.newProduct.barcode?.trim() || null,
-            cost_price: grossCost,
-            retail_price: Number(r.newProduct.retail_price) || 0,
-            current_stock: 0,
-          }).select().single()
-            .then(({ data, error }) => { if (error) throw error; return data; });
-        }));
-
-        const failProducts = [];
-        insertResults.forEach((res, idx) => {
-          if (res.status === 'fulfilled') okProducts.push({ uid: newRows[idx].uid, product: res.value });
-          else failProducts.push({ row: newRows[idx], reason: res.reason });
-        });
-
-        if (failProducts.length > 0) {
-          // Rollback the products we successfully inserted before the
-          // first failure so the user has a clean slate to retry on.
-          if (okProducts.length > 0) {
-            const ids = okProducts.map((p) => p.product.id);
-            await sb.from('products').delete().in('id', ids);
-            okProducts = [];
-          }
-          const first = failProducts[0].reason;
-          throw new Error(
-            `สร้างสินค้าใหม่ไม่สำเร็จ (${failProducts.length}/${newRows.length}): ` +
-            (first?.message || String(first))
-          );
-        }
-
-        // Map every new-product row (including the dedupe-collapsed
-        // ones) back to its just-inserted product row.
-        const newProductByUid = new Map(okProducts.map((p) => [p.uid, p.product]));
-        for (const [dupUid, canonUid] of dupRowsToCanonical.entries()) {
-          const prod = newProductByUid.get(canonUid);
-          if (prod) newProductByUid.set(dupUid, prod);
-        }
-
-        // Phase B — resolve each row to its product, then assemble the RPC
-        // items via the pure helper. VAT (net→gross) and the defensive
-        // 0-cost/0-qty guard now live in src/lib/ai-receive.js (unit-tested);
-        // R1/H3 behaviour (floor at 0 so the guard fires, never coerce to 1)
-        // is preserved there.
-        const resolvedRows = bill.rows.map((r) => ({
-          ...r,
-          product: r.status === 'new' ? newProductByUid.get(r.uid) : r.product,
-        }));
-        const items = buildReceiveItems(resolvedRows, lineVatApplies);
-
-        if (items.length === 0) {
-          throw new Error('ไม่มีรายการที่บันทึกได้ในบิลนี้');
-        }
-
-        const { total, vat } = receiveTotals(items, lineVatApplies);
-
-        // Phase C — call the RPC. Same atomic header+items+adjust_stock
-        // path as the regular receive form. Date is today; supplier =
-        // CMG; VAT 7% always (CMG always issues VAT invoices).
+        const payload = buildCommitBillPayload(bill, {});
+        const { total, vat } = receiveTotals(payload.lines, lineVatApplies);
         const today = todayISO();
         const isJsonBill = bill.importSource === 'json';
-        const header = {
+        payload.header = {
           receive_date: startOfDayBangkok(today),
           total_value: total,
           vat_rate: lineVatApplies ? VAT_RATE_DEFAULT : 0,
@@ -1359,74 +1247,48 @@ export default function BulkReceiveView({ toast, onPhaseChange, confirm }) {
           supplier_tax_id: supplier?.tax_id || null,
           created_via: isJsonBill ? 'json_cmg' : 'ai_cmg',
           // M3: per-bill suffix so two same-second fallbacks differ.
-          // `loopIdx + 1` mirrors the user-visible bill number well
-          // enough; we don't expose the suffix in UI anywhere.
-          supplier_invoice_no:
-            bill.supplier_invoice_no?.trim() || autoInvoiceNo(i + 1),
+          supplier_invoice_no: inv || autoInvoiceNo(i + 1),
           notes: [
             isJsonBill
-              ? `JSON import · batch · ${items.length} รายการ`
-              : `AI scan · batch · ${items.length} รายการ`,
+              ? `JSON import · batch · ${payload.lines.length} รายการ`
+              : `AI scan · batch · ${payload.lines.length} รายการ`,
             ...overrideNotes(bill.rows),
           ].join('\n'),
         };
 
-        const { data: head, error: rpcErr } = await sb.rpc('create_stock_movement_with_items', {
-          p_kind: 'receive',
-          p_header: header,
-          p_items: items,
-        });
-        if (rpcErr) throw rpcErr;
+        const result = await commitReceiveBill(sb, payload);
+        const head = result.receive_order;
+        const resolvedRows = resolveRowsFromCommit(bill.rows, result);
 
-        const { failed: mappingPersistFailed } = await persistResolvedRowMappings(resolvedRows, {
-          persist: (pid, r) => persistTiktokMatchMapping(pid, r, {
-            onPersisted: (id) => refreshMappings([id]),
-          }),
-          onError: (persistErr) => {
-            console.warn('[BulkReceiveView] TikTok mapping persist on save failed:', persistErr);
-          },
-        });
-        if (mappingPersistFailed > 0) {
+        const mappingFailed = resolvedRows.filter((r) => r.commitMapping === 'failed');
+        if (mappingFailed.length > 0) {
+          console.warn('[BulkReceiveView] TikTok mapping save failed:', mappingFailed.map((r) => r.commitMappingError));
           toast?.push(
-            `บันทึก mapping TikTok ไม่ครบ (${mappingPersistFailed} รายการ) — ลองจับคู่ใหม่ที่หน้าสินค้า`,
+            `บันทึก mapping TikTok ไม่ครบ (${mappingFailed.length} รายการ) — ลองจับคู่ใหม่ที่หน้าสินค้า`,
             'error',
           );
+        }
+        const mappedIds = resolvedRows
+          .filter((r) => r.commitMapping === 'saved')
+          .map((r) => r.product.id);
+        if (mappedIds.length) {
+          refreshMappings(mappedIds).catch(() => {});
+          mappedIds.forEach((id) => notifyTiktokMappingChanged(id));
+        }
+        const needImages = productIdsNeedingImageSync(resolvedRows);
+        if (needImages.length) {
+          syncTikTokProductImages({ productIds: needImages, limit: needImages.length }).catch((e) => {
+            console.warn('[BulkReceiveView] catalog image sync failed:', e?.message || e);
+          });
         }
 
         if (tiktokMirrorOn) {
           try {
-            const productIds = resolvedRows.map(r => r.product?.id).filter(Boolean);
-            if (productIds.length) {
-              await refreshMappings(productIds).catch(() => {});
-            }
-            const stocks = await fetchPosStocks(productIds);
-            const mirrorPayload = resolvedRows
-              .filter(r => r.product?.id)
-              .map(r => buildSyncLine({
-                receiveOrderId: head.id,
-                productId: r.product.id,
-                posStockAfter: stocks[r.product.id]?.current_stock ?? 0,
-                mapping: r.tiktok_mapping,
-                tiktokSku: r.tiktok_sku,
-                skipped: r.tiktok_skip,
-              }));
-            const results = await mirrorStockToTikTok(mirrorPayload);
+            const results = await mirrorStockToTikTok(buildMirrorLinesFromCommit(head.id, resolvedRows));
             mirrorResultsAll.push(...results);
           } catch (mirrorErr) {
             toast?.push('Mirror TikTok ไม่สำเร็จ: ' + mapError(mirrorErr), 'error');
           }
-        }
-
-        // From this point the products are "adopted" by the saved
-        // receive_order — clear okProducts so the catch block doesn't
-        // try to delete them on some unrelated thrown error later.
-        okProducts = [];
-
-        // Also add their barcodes to the running set so a later bill
-        // in the same batch with the same barcode is caught early.
-        for (const r of newRows) {
-          const bc = (r.newProduct.barcode || '').trim();
-          if (bc) existingBarcodes.add(bc);
         }
 
         commitBills((prev) => prev.map((b, j) =>
@@ -1436,17 +1298,6 @@ export default function BulkReceiveView({ toast, onPhaseChange, confirm }) {
         ));
         savedIds.push(head.id);
       } catch (e) {
-        // H2: roll back any products we created for THIS bill but never
-        // got to associate with a saved receive_order. (Safe to delete:
-        // current_stock=0, no receive_order_items reference them yet.)
-        if (okProducts.length > 0) {
-          try {
-            const ids = okProducts.map((p) => p.product.id);
-            await sb.from('products').delete().in('id', ids);
-          } catch (rollbackErr) {
-            console.warn('[BulkReceiveView] product rollback failed:', rollbackErr);
-          }
-        }
         const msg = mapError(e) || e?.message || String(e);
         commitBills((prev) => prev.map((b, j) =>
           j === i ? { ...b, saveState: 'failed', saveError: msg } : b,

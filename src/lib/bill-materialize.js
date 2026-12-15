@@ -62,8 +62,49 @@ export function flagDuplicateModelRows(rows) {
   });
 }
 
+/**
+ * Split out bill lines that are not stock: free packaging / gifts printed at
+ * 0.00 (e.g. "9CE ACC CASIO ECO WATCH BOX" x1,700). They must never reach the
+ * catalog or stock. A line is dropped only when BOTH its unit price and line
+ * amount are 0 - a priced line is always kept, even if its name looks odd.
+ * The footer piece count is reduced by the dropped quantity so the qty check
+ * still compares like with like.
+ *
+ * @returns {{ parsed: object, dropped: Array<{ model_code: string, barcode: string|null, quantity: number }> }}
+ */
+export function dropNonStockLines(parsed) {
+  const items = Array.isArray(parsed?.items) ? parsed.items : [];
+  const keep = [];
+  const dropped = [];
+  for (const it of items) {
+    const unit = Number(it?.unit_cost) || 0;
+    const amount = Number(it?.line_amount) || 0;
+    if (unit <= 0 && amount <= 0) {
+      dropped.push({
+        model_code: String(it?.model_code || '').trim(),
+        barcode: it?.barcode ? String(it.barcode) : null,
+        quantity: Math.max(0, Math.round(Number(it?.quantity) || 0)),
+      });
+    } else {
+      keep.push(it);
+    }
+  }
+  if (!dropped.length) return { parsed, dropped };
+  const droppedQty = dropped.reduce((sum, d) => sum + d.quantity, 0);
+  const footerQty = Number(parsed?.total_qty) || 0;
+  return {
+    parsed: {
+      ...parsed,
+      items: keep,
+      total_qty: footerQty > 0 ? Math.max(0, footerQty - droppedQty) : parsed?.total_qty,
+    },
+    dropped,
+  };
+}
+
 /** Apply arithmetic validation and build review rows from a parsed bill. */
-export function materializeParsedBill(parsed, catalog) {
+export function materializeParsedBill(parsedIn, catalog) {
+  const { parsed, dropped } = dropNonStockLines(parsedIn);
   const validation = validateCmgBill(parsed);
   const itemsRaw = Array.isArray(parsed?.items) ? parsed.items : [];
   const rows = flagDuplicateModelRows(itemsRaw.map((it, j) => {
@@ -81,6 +122,7 @@ export function materializeParsedBill(parsed, catalog) {
     total_qty: Math.max(0, Math.round(Number(parsed?.total_qty) || 0)),
     vat_amount: Number(parsed?.vat_amount) || 0,
     grand_total: Number(parsed?.grand_total) || 0,
+    droppedLines: dropped,
   };
 }
 
@@ -88,8 +130,9 @@ export function materializeParsedBill(parsed, catalog) {
  * JSON import materialize  trust validated import rows when auto-matched strongly.
  * Sets footerConfirmed when footer validation is clean.
  */
-export function materializeJsonBill(parsed, catalog) {
-  const materialized = materializeParsedBill(parsed, catalog);
+export function materializeJsonBill(parsedIn, catalog) {
+  const materialized = materializeParsedBill(parsedIn, catalog);
+  const { parsed } = dropNonStockLines(parsedIn);
   const itemsRaw = Array.isArray(parsed?.items) ? parsed.items : [];
 
   const rows = materialized.rows.map((row, j) => {

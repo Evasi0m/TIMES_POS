@@ -374,7 +374,9 @@ const ReceiveMatchPanel = forwardRef(function ReceiveMatchPanel({
     setSearchQuery('');
     if (row) {
       setNpName(row.model_code || '');
-      setNpBarcode('');
+      // Prefill the barcode printed on the bill — the server refuses a new
+      // product whose barcode differs from the bill's.
+      setNpBarcode(String(row.barcode || '').replace(/\D/g, ''));
       setNpRetail('');
       setActiveStep(firstIncompleteStep(getItemSteps(row, tiktokMirrorEnabled)));
     }
