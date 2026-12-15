@@ -19,7 +19,7 @@ const LWl = (LW - TY) / K;    // wall line inside TICK coords (occlusion gradien
 
 const THEMES = {
   // warm cream / apricot / soft rose
-  orange: {
+  orange: { tick: 'orange',
     blush: '#ff7b8c', blushO: .55,
     hand: ['#ff9d55', '#ff7f30', '#f46a1c', '#cf4300'], handDark: '#7a1c00', handEdge: '#7a1500', handHi: .45, handBend: .42,
     contact: '#9a4a1c', ao: '#6a1600', aoO: .4, cast: '#9a4a20', castO: .2,
@@ -30,8 +30,34 @@ const THEMES = {
     bg: '#f9e2cf', mesh: [['#fff6ec', 1], ['#f6caa7', .85], ['#fdebd6', 1], ['#f8d4c8', .9], ['#f1c0a2', .85]],
     spark: '#fffaf2', sparkGlow: '#ffffff',
   },
+  // white body on a deep-orange set: mid-orange mesh behind, burnt-orange wall,
+  // warm bounce light on the white hands
+  white: { tick: 'white', wallLit: .22, wallLitC: '#ffc48a', wallShade: .14,
+    blush: '#ff8fa3', blushO: .55,
+    hand: ['#ffffff', '#fdf8f4', '#f8eee6', '#e9cfbd'], handDark: '#8a4a26', handEdge: '#9a6a50', handHi: .7, handBend: .6,
+    contact: '#6a2400', ao: '#8a4a26', aoO: .3, cast: '#8a3400', castO: .3,
+    grain: [.5, .25, .1], plaster: [.55, .25, .08],
+    wall: ['#ef7530', '#e66524', '#d65716'], wallDark: '#6a2400',
+    nose: ['#c24e14', '#ffb27a', '#ff9958', '#ec6f2c'], noseLine: '#a3400c', underNose: '#6a2400', floor: '#a8400a',
+    shaft: '#fff1de', shaftO: .4,
+    bg: '#ff9d58', mesh: [['#ffd3a6', 1], ['#ff8a45', .85], ['#ffa864', 1], ['#ff9478', .8], ['#f47a35', .85]],
+    spark: '#ffffff', sparkGlow: '#fff3e0',
+  },
+  // black body on a light tangerine set: apricot mesh, burnt-orange wall
+  black: { tick: 'black', wallLit: .22, wallLitC: '#ffc48a', wallShade: .14,
+    blush: '#ffa3b5', blushO: .55,
+    hand: ['#5c5c60', '#3c3c40', '#2e2e31', '#151516'], handDark: '#000000', handEdge: '#000000', handHi: .28, handBend: .3,
+    contact: '#5a1e00', ao: '#000000', aoO: .42, cast: '#7a2a00', castO: .26,
+    grain: [.5, .27, .12], plaster: [.55, .27, .1],
+    wall: ['#f07a36', '#e66a28', '#d85c1a'], wallDark: '#6a2400',
+    nose: ['#c65418', '#ffc08e', '#ffa86c', '#ee7634'], noseLine: '#a8440f', underNose: '#6a2400', floor: '#ac440c',
+    shaft: '#fff6ea', shaftO: .42,
+    bg: '#ffb878', mesh: [['#ffe2c2', 1], ['#ffa05a', .85], ['#ffc48a', 1], ['#ffb08a', .8], ['#ff9548', .85]],
+    spark: '#ffffff', sparkGlow: '#fff3e0',
+  },
+  // (earlier variants, kept for reference)
   // white body on a cool morning mist, slate-blue wall so the white hands read
-  white: {
+  whiteMist: { tick: 'white',
     blush: '#ff8fa3', blushO: .5,
     hand: ['#ffffff', '#f7f5f2', '#eeeae5', '#cfc8c0'], handDark: '#5a524b', handEdge: '#8a8078', handHi: .7, handBend: .6,
     contact: '#3d4f60', ao: '#4a423b', aoO: .26, cast: '#3d4f60', castO: .24,
@@ -43,7 +69,7 @@ const THEMES = {
     spark: '#ffffff', sparkGlow: '#ffffff',
   },
   // black body on warm stone; the only colour is the brand-orange sparkle
-  black: {
+  blackStone: { tick: 'black',
     blush: '#ffa3b5', blushO: .55,
     hand: ['#5c5c60', '#3c3c40', '#2e2e31', '#151516'], handDark: '#000000', handEdge: '#000000', handHi: .28, handBend: .3,
     contact: '#2b241e', ao: '#000000', aoO: .42, cast: '#3a2f26', castO: .24,
@@ -73,7 +99,7 @@ function oct(i = 0, r = 54) {
 
 function tickInner(theme, T) {
   const id = 't' + theme;
-  let s = tickSvg({ size: 512, mood: 'happy', theme, id });
+  let s = tickSvg({ size: 512, mood: 'happy', theme: T.tick, id });
   s = s.replace('<g class="face" transform="translate(-8 4)">', `<g class="face" transform="translate(${LOOK[0]} ${LOOK[1]})">`);
   const bx = LOOK[0] * .8, by = LOOK[1] * .6;
   s = s.replace('<g class="face"', `<defs><radialGradient id="blg${id}"><stop offset="0" stop-color="${T.blush}" stop-opacity="${T.blushO}"/><stop offset=".55" stop-color="${T.blush}" stop-opacity="${T.blushO * .4}"/><stop offset="1" stop-color="${T.blush}" stop-opacity="0"/></radialGradient></defs>
@@ -123,8 +149,8 @@ function build(theme) {
   <linearGradient id="wallFace" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="${T.wall[0]}"/><stop offset=".5" stop-color="${T.wall[1]}"/><stop offset="1" stop-color="${T.wall[2]}"/></linearGradient>
   <linearGradient id="wallLight" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".45" stop-color="#fff" stop-opacity=".08"/>
-    <stop offset="1" stop-color="${T.wallDark}" stop-opacity=".08"/></linearGradient>
+    <stop offset="0" stop-color="${T.wallLitC || '#fff'}" stop-opacity="${T.wallLit ?? .32}"/><stop offset=".45" stop-color="${T.wallLitC || '#fff'}" stop-opacity="${(T.wallLit ?? .32) / 4}"/>
+    <stop offset="1" stop-color="${T.wallDark}" stop-opacity="${T.wallShade ?? .08}"/></linearGradient>
   <linearGradient id="nose" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="${T.nose[0]}"/><stop offset=".18" stop-color="${T.nose[1]}"/><stop offset=".45" stop-color="${T.nose[2]}"/>
     <stop offset="1" stop-color="${T.nose[3]}"/></linearGradient>
@@ -175,7 +201,7 @@ ${hand(T, CX - 232 * F, -3, 1)}${hand(T, CX + 212 * F, 4, -1)}
 }
 
 const only = process.argv.slice(2);
-for (const theme of (only.length ? only : Object.keys(THEMES))) {
+for (const theme of (only.length ? only : ['orange', 'white', 'black'])) {
   fs.writeFileSync(`peek-${theme}.html`, `<!doctype html><html><body style="margin:0">${build(theme)}</body></html>`);
   console.log('wrote', `peek-${theme}.html`);
 }
