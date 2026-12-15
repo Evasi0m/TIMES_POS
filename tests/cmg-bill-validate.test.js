@@ -20,6 +20,8 @@ describe('stripCmgModelPrefix', () => {
 
   it('leaves bare model unchanged', () => {
     expect(stripCmgModelPrefix('GA-2100-1A1')).toBe('GA-2100-1A1');
+    expect(stripCmgModelPrefix('CE CN EFR-526D-1AVUDF')).toBe('EFR-526D-1AVUDF');
+    expect(stripCmgModelPrefix('CN EFV-550D-1AVUDF')).toBe('EFV-550D-1AVUDF');
   });
 });
 

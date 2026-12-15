@@ -26,6 +26,7 @@ const RECEIVE_VIA_LABELS = {
   manual: '\u0e23\u0e31\u0e1a\u0e40\u0e02\u0e49\u0e32\u0e14\u0e49\u0e27\u0e22\u0e21\u0e37\u0e2d',
   ai_cmg: 'AI scan',
   json_cmg: 'JSON import',
+  mcp: 'AI agent (MCP)',
 };
 
 const EM_DASH = '\u2014';
@@ -298,6 +299,7 @@ const RECEIVE_VIA_META = {
   manual: { icon: 'store', label: '\u0e23\u0e31\u0e1a\u0e40\u0e02\u0e49\u0e32\u0e14\u0e49\u0e27\u0e22\u0e21\u0e37\u0e2d' },
   ai_cmg: { icon: 'camera', label: 'AI scan' },
   json_cmg: { icon: 'file', label: 'JSON import' },
+  mcp: { icon: 'file', label: 'AI agent (MCP)' },
 };
 
 const REASON_HERO_ICON = {

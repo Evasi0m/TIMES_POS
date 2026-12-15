@@ -3842,6 +3842,9 @@ function MovementHistoryModal({ open, onClose, kind }) {
                           {kind === 'receive' && r.created_via === 'json_cmg' && (
                             <span className="badge-pill !bg-accent/10 !text-accent !px-1.5 !py-0.5 text-[10px] font-semibold flex-shrink-0" title="นำเข้าจาก JSON">JSON</span>
                           )}
+                          {kind === 'receive' && r.created_via === 'mcp' && (
+                            <span className="badge-pill !bg-primary/10 !text-primary !px-1.5 !py-0.5 text-[10px] font-semibold flex-shrink-0" title="บันทึกโดย AI agent ผ่าน MCP">MCP</span>
+                          )}
                         </div>
                         <div className="text-xs text-muted">{fmtThaiDateShort(r[meta.dateField])}{r.supplier_invoice_no ? ` · ${r.supplier_invoice_no}` : ''}</div>
                       </div>

@@ -17,7 +17,7 @@ export function isValidCmgInvoiceNo(invoiceNo) {
 export function stripCmgModelPrefix(code) {
   return String(code || '')
     .trim()
-    .replace(/^(CE|CB)\s+/i, '');
+    .replace(/^(?:(?:CE|CB|CN)\s+)+/i, '');
 }
 
 function near(a, b, tolerance) {

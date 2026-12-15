@@ -10,7 +10,7 @@ export function roundMoney(n: number): number {
 }
 
 export function stripCmgModelPrefix(code: string): string {
-  return String(code || '').trim().replace(/^(CE|CB)\s+/i, '');
+  return String(code || '').trim().replace(/^(?:(?:CE|CB|CN)\s+)+/i, '');
 }
 
 export function isValidCmgInvoiceNo(invoiceNo: string): boolean {

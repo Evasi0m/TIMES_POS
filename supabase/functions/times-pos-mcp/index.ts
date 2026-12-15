@@ -1,0 +1,115 @@
+// TIMES POS MCP server — edge function entry. Wires handler.ts to:
+//   • Postgres (SUPABASE_DB_URL) for lookups and for commit_receive_bill,
+//     which runs inside a transaction as the token's user
+//     (request.jwt.claims.sub), so permission guards apply to that user;
+//   • the existing TikTok edge functions (service-role call) for SKU search
+//     and the stock mirror.
+// Deploy with verify_jwt = false: callers authenticate with an MCP token
+// (table mcp_agent_tokens), not a Supabase JWT.
+
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import postgres from 'npm:postgres@3.4.5';
+import { handleRequest, type Deps } from './handler.ts';
+import type { MappingRef, ProductRef } from '../_shared/receive-bill-core.ts';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 2, idle_timeout: 20 });
+
+const PRODUCT_COLS = sql`id::int AS id, name, barcode, retail_price::float AS retail_price, current_stock`;
+
+async function sha256(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function callFunction(name: string, body: unknown): Promise<Record<string, unknown>> {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${SERVICE_ROLE}`, apikey: SERVICE_ROLE, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.ok === false) throw new Error(String(data?.error || `${name} HTTP ${res.status}`));
+  return data;
+}
+
+const deps: Deps = {
+  sha256,
+  now: () => new Date(),
+
+  async authenticate(token) {
+    const hash = await sha256(token);
+    const rows = await sql`
+      UPDATE public.mcp_agent_tokens SET last_used_at = now()
+       WHERE token_hash = ${hash} AND revoked_at IS NULL
+      RETURNING id::int AS id, user_id::text AS user_id, label`;
+    return rows[0] ? { tokenId: rows[0].id, userId: rows[0].user_id, label: rows[0].label } : null;
+  },
+
+  productsByBarcodes: async (barcodes) =>
+    (await sql`SELECT ${PRODUCT_COLS} FROM public.products WHERE barcode = ANY(${sql.array(barcodes)}::text[])`) as unknown as ProductRef[],
+
+  productsByNameKeys: async (keys) =>
+    (await sql`SELECT ${PRODUCT_COLS} FROM public.products WHERE upper(trim(name)) = ANY(${sql.array(keys)}::text[])`) as unknown as ProductRef[],
+
+  productsByIds: async (ids) =>
+    (await sql`SELECT ${PRODUCT_COLS} FROM public.products WHERE id = ANY(${sql.array(ids)}::bigint[])`) as unknown as ProductRef[],
+
+  productsByPrefix: async (prefix, limit) =>
+    (await sql`SELECT ${PRODUCT_COLS} FROM public.products
+                WHERE name ILIKE ${prefix.replace(/[%_\\]/g, '\\$&') + '%'}
+                ORDER BY name LIMIT ${limit}`) as unknown as ProductRef[],
+
+  searchProducts: async (query, limit) => {
+    const like = '%' + query.replace(/[%_\\]/g, '\\$&') + '%';
+    const bc = query.replace(/\D/g, '');
+    return (await sql`SELECT ${PRODUCT_COLS} FROM public.products
+                       WHERE name ILIKE ${like} OR (${bc} <> '' AND barcode = ${bc})
+                       ORDER BY name LIMIT ${limit}`) as unknown as ProductRef[];
+  },
+
+  mappingsForProducts: async (ids) =>
+    (await sql`SELECT product_id::int AS product_id, tiktok_sku_id, tiktok_product_id, seller_sku,
+                      tiktok_product_name, warehouse_id
+                 FROM public.tiktok_product_mappings
+                WHERE product_id = ANY(${sql.array(ids)}::bigint[]) AND COALESCE(sync_enabled, true)
+                ORDER BY updated_at DESC NULLS LAST`) as unknown as MappingRef[],
+
+  async findActiveInvoice(invoiceNo) {
+    const rows = await sql`SELECT id::int AS id, receive_date::text AS date FROM public.receive_orders
+                            WHERE supplier_invoice_no = ${invoiceNo} AND voided_at IS NULL
+                            ORDER BY receive_date DESC LIMIT 1`;
+    return rows[0] ? { id: rows[0].id, date: rows[0].date } : null;
+  },
+
+  async cmgSupplier() {
+    const rows = await sql`SELECT id::int AS id, business_name, tax_id FROM public.suppliers
+                            WHERE business_name ILIKE '%เซ็นทรัลเทรดดิ้ง%' AND is_active
+                            ORDER BY id LIMIT 1`;
+    return (rows[0] as { id: number; business_name: string; tax_id: string }) || null;
+  },
+
+  commitAsUser: (userId, payload) =>
+    sql.begin(async (tx) => {
+      await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: 'authenticated' })}, true)`;
+      const [row] = await tx`SELECT public.commit_receive_bill(${JSON.stringify(payload)}::jsonb) AS r`;
+      return row.r;
+    }) as ReturnType<Deps['commitAsUser']>,
+
+  async searchTiktokSkus(query) {
+    const data = await callFunction('tiktok-products-search', { query, page_size: 50, max_pages: 5 });
+    return (data.skus as Record<string, unknown>[]) || [];
+  },
+
+  async mirrorToTiktok(items) {
+    const results: Record<string, unknown>[] = [];
+    for (let i = 0; i < items.length; i += 30) {
+      const data = await callFunction('tiktok-inventory-update', { items: items.slice(i, i + 30) });
+      results.push(...((data.results as Record<string, unknown>[]) || []));
+    }
+    return results;
+  },
+};
+
+Deno.serve((req) => handleRequest(req, deps));
