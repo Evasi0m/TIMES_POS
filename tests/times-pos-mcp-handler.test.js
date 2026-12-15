@@ -29,6 +29,7 @@ const BILL = {
 
 function makeDeps(over = {}) {
   const deps = {
+    config: { resourceUrl: 'https://ref.supabase.co/functions/v1/times-pos-mcp', authorizationServer: 'https://ref.supabase.co/auth/v1' },
     sha256: async (t) => createHash('sha256').update(t).digest('hex'),
     now: () => new Date('2026-12-15T08:00:00Z'),
     authenticate: vi.fn(async (t) => (t === 'good-token' ? { tokenId: 1, userId: 'u-1', label: 'claude-code' } : null)),
@@ -75,10 +76,29 @@ const call = async (deps, name, args) => {
 };
 
 describe('protocol', () => {
-  it('rejects requests without a valid token', async () => {
+  it('rejects requests without a valid token and points the client to OAuth discovery', async () => {
     const deps = makeDeps();
-    const r = await rpc(deps, 'tools/list', {}, { token: 'nope' });
-    expect(r.status).toBe(401);
+    const res = await handleRequest(new Request('https://x/times-pos-mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer nope' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    }), deps);
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toBe(
+      'Bearer resource_metadata="https://ref.supabase.co/functions/v1/times-pos-mcp/oauth-protected-resource"',
+    );
+    const throwing = makeDeps({ authenticate: async () => { throw new Error('bad jwt'); } });
+    expect((await rpc(throwing, 'tools/list', {})).status).toBe(401);
+  });
+
+  it('serves RFC 9728 protected resource metadata without auth', async () => {
+    const res = await handleRequest(new Request('https://x/times-pos-mcp/oauth-protected-resource'), makeDeps());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      resource: 'https://ref.supabase.co/functions/v1/times-pos-mcp',
+      authorization_servers: ['https://ref.supabase.co/auth/v1'],
+      bearer_methods_supported: ['header'],
+      resource_name: 'TIMES POS',
+    });
   });
 
   it('initialize negotiates the version and sends the shop rules', async () => {

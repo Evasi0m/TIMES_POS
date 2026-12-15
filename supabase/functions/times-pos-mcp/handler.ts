@@ -35,7 +35,12 @@ export interface CommitResultLine {
 }
 
 export interface Deps {
-  /** Token → agent, or null. Also stamps last_used_at. */
+  /** Public MCP URL and the OAuth authorization server (Supabase Auth issuer). */
+  config: { resourceUrl: string; authorizationServer: string };
+  /**
+   * Bearer → agent, or null. Accepts an MCP token (tpm_…, stamps
+   * last_used_at) or a Supabase OAuth access token issued to an AI client.
+   */
   authenticate(token: string): Promise<Agent | null>;
   productsByBarcodes(barcodes: string[]): Promise<ProductRef[]>;
   productsByNameKeys(keys: string[]): Promise<ProductRef[]>;
@@ -367,20 +372,38 @@ const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate',
 };
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra } });
 
+/** RFC 9728 protected resource metadata — where AI clients find the login. */
+export function protectedResourceMetadata(deps: Deps) {
+  return {
+    resource: deps.config.resourceUrl,
+    authorization_servers: [deps.config.authorizationServer],
+    bearer_methods_supported: ['header'],
+    resource_name: 'TIMES POS',
+  };
+}
+
+export const METADATA_PATH = 'oauth-protected-resource';
+
 export async function handleRequest(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const path = new URL(req.url).pathname;
+  if (req.method === 'GET' && path.endsWith('/' + METADATA_PATH)) {
+    return json(protectedResourceMetadata(deps));
+  }
   if (req.method !== 'POST') return json(rpcError(null, -32000, 'Use POST (stateless MCP, no SSE stream)'), 405, { Allow: 'POST, OPTIONS' });
 
   const token = (req.headers.get('authorization') || '').replace(/^bearer\s+/i, '').trim();
-  const agent = token ? await deps.authenticate(token) : null;
+  const agent = token ? await deps.authenticate(token).catch(() => null) : null;
   if (!agent) {
-    return json(rpcError(null, -32001, 'Unauthorized: send Authorization: Bearer <TIMES POS MCP token>'), 401,
-      { 'WWW-Authenticate': 'Bearer realm="times-pos-mcp"' });
+    const metadataUrl = `${deps.config.resourceUrl}/${METADATA_PATH}`;
+    return json(rpcError(null, -32001, 'Unauthorized: sign in (OAuth) or send Authorization: Bearer <TIMES POS MCP token>'), 401,
+      { 'WWW-Authenticate': `Bearer resource_metadata="${metadataUrl}"` });
   }
 
   let msg: Json;

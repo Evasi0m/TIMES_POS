@@ -9,12 +9,34 @@
 
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import postgres from 'npm:postgres@3.4.5';
+import { createRemoteJWKSet, jwtVerify } from 'npm:jose@5.9.6';
 import { handleRequest, type Deps } from './handler.ts';
 import type { MappingRef, ProductRef } from '../_shared/receive-bill-core.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 2, idle_timeout: 20 });
+
+const AUTH_ISSUER = `${SUPABASE_URL}/auth/v1`;
+const JWKS = createRemoteJWKSet(new URL(`${AUTH_ISSUER}/.well-known/jwks.json`));
+const clientNames = new Map<string, string>();
+
+/** Display name of an OAuth client (e.g. "Claude"), cached per isolate. */
+async function oauthClientName(clientId: string): Promise<string> {
+  if (clientNames.has(clientId)) return clientNames.get(clientId)!;
+  let name = clientId.slice(0, 8);
+  try {
+    const res = await fetch(`${AUTH_ISSUER}/admin/oauth/clients/${encodeURIComponent(clientId)}`, {
+      headers: { Authorization: `Bearer ${SERVICE_ROLE}`, apikey: SERVICE_ROLE },
+    });
+    if (res.ok) {
+      const c = await res.json();
+      name = String(c?.client_name || c?.name || name).slice(0, 40);
+    }
+  } catch { /* keep the id prefix */ }
+  clientNames.set(clientId, name);
+  return name;
+}
 
 let catalogCache: { at: number; skus: Record<string, unknown>[] } | null = null;
 
@@ -37,10 +59,22 @@ async function callFunction(name: string, body: unknown): Promise<Record<string,
 }
 
 const deps: Deps = {
+  config: {
+    resourceUrl: `${SUPABASE_URL}/functions/v1/times-pos-mcp`,
+    authorizationServer: AUTH_ISSUER,
+  },
   sha256,
   now: () => new Date(),
 
   async authenticate(token) {
+    if (!token.startsWith('tpm_')) {
+      // Supabase OAuth access token (ES256, JWKS). Only tokens issued to an
+      // OAuth client (client_id claim) — not the app's own login sessions.
+      const { payload } = await jwtVerify(token, JWKS, { issuer: AUTH_ISSUER, audience: 'authenticated' });
+      const clientId = typeof payload.client_id === 'string' ? payload.client_id : '';
+      if (!clientId || typeof payload.sub !== 'string' || payload.role !== 'authenticated') return null;
+      return { tokenId: 0, userId: payload.sub, label: `oauth:${await oauthClientName(clientId)}` };
+    }
     const hash = await sha256(token);
     const rows = await sql`
       UPDATE public.mcp_agent_tokens SET last_used_at = now()

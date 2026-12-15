@@ -194,6 +194,8 @@ import InvoiceRequestView from './views/InvoiceRequestView.jsx';
 import ECommerceView from './views/ECommerceView.jsx';
 import FullTaxInvoiceA4 from './components/invoice/FullTaxInvoiceA4.jsx';
 import BulkReceiveView from './components/ai/BulkReceiveView.jsx';
+import OAuthConsentView from './views/OAuthConsentView.jsx';
+import { readAuthorizationId } from './lib/oauth-consent.js';
 import PendingNetBell from './components/pos/PendingNetBell.jsx';
 import DeferNetButton from './components/pos/DeferNetButton.jsx';
 import TikTokPosBadges from './components/pos/TikTokPosBadges.jsx';
@@ -15629,6 +15631,8 @@ function App() {
     return null;
   });
   const [session, setSession] = useState(undefined);
+  // AI client OAuth consent (?authorization_id=…), shown after login + MFA.
+  const [oauthAuthorizationId, setOauthAuthorizationId] = useState(() => readAuthorizationId(window.location.search));
   const [view, setView] = useState(() => {
     const p = new URLSearchParams(window.location.search);
     return p.get('tiktok') === 'connected' ? ECOMMERCE_DEFAULT_VIEW : 'pos';
@@ -15845,6 +15849,18 @@ function App() {
           onSuccess={() => setMfaTick(t => t + 1)}
           onCancel={() => sb.auth.signOut()} />
       </DialogProvider></ToastProvider>
+    );
+  }
+
+  if (oauthAuthorizationId) {
+    return (
+      <ToastProvider>
+        <OAuthConsentView
+          authorizationId={oauthAuthorizationId}
+          userEmail={session.user?.email}
+          onClose={() => setOauthAuthorizationId(null)}
+        />
+      </ToastProvider>
     );
   }
 
