@@ -15,6 +15,10 @@ import type { MappingRef, ProductRef } from '../_shared/receive-bill-core.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+// The TikTok functions check permissions with the caller's JWT (has_perm via
+// PostgREST). SUPABASE_SERVICE_ROLE_KEY is the new sb_secret_ key, not a JWT,
+// so calls to them use the legacy service_role JWT kept in this secret.
+const SERVICE_JWT = Deno.env.get('MCP_SERVICE_JWT') || SERVICE_ROLE;
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 2, idle_timeout: 20 });
 
 const AUTH_ISSUER = `${SUPABASE_URL}/auth/v1`;
@@ -50,7 +54,7 @@ async function sha256(text: string): Promise<string> {
 async function callFunction(name: string, body: unknown): Promise<Record<string, unknown>> {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${SERVICE_ROLE}`, apikey: SERVICE_ROLE, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${SERVICE_JWT}`, apikey: SERVICE_JWT, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -129,7 +133,11 @@ const deps: Deps = {
   commitAsUser: (userId, payload) =>
     sql.begin(async (tx) => {
       await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: 'authenticated' })}, true)`;
-      const [row] = await tx`SELECT public.commit_receive_bill(${JSON.stringify(payload)}::jsonb) AS r`;
+      // ::text first: with a bare ::jsonb cast postgres.js infers a jsonb
+      // parameter and JSON-encodes our string again, so the RPC received a
+      // JSON string scalar ("p_bill.header ต้องเป็น object"). As text, Postgres
+      // parses it once.
+      const [row] = await tx`SELECT public.commit_receive_bill(${JSON.stringify(payload)}::text::jsonb) AS r`;
       return row.r;
     }) as ReturnType<Deps['commitAsUser']>,
 
