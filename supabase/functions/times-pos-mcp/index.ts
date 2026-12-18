@@ -152,6 +152,11 @@ const deps: Deps = {
     return catalogCache.skus;
   },
 
+  backfillTiktokImages: (productIds) =>
+    callFunction('tiktok-product-image-backfill', {
+      product_ids: productIds, limit: Math.min(Math.max(productIds.length, 1), 200),
+    }),
+
   async mirrorToTiktok(items) {
     const results: Record<string, unknown>[] = [];
     for (let i = 0; i < items.length; i += 30) {

@@ -54,6 +54,8 @@ export interface Deps {
   commitAsUser(userId: string, payload: unknown): Promise<{ receive_order: { id: number }; lines: CommitResultLine[] }>;
   searchTiktokSkus(query: string, variants: string[]): Promise<Record<string, unknown>[]>;
   mirrorToTiktok(items: Record<string, unknown>[]): Promise<Record<string, unknown>[]>;
+  /** Pull product photos from TikTok for newly paired products (tiktok-product-image-backfill). */
+  backfillTiktokImages(productIds: number[]): Promise<Record<string, unknown>>;
   sha256(text: string): Promise<string>;
   now(): Date;
 }
@@ -298,6 +300,22 @@ async function toolCommit(deps: Deps, agent: Agent, args: {
     }
   }
 
+  // Photos: a catalog SKU usually carries no image, so pull it from the
+  // TikTok listing for every newly paired product that got none (the app
+  // does the same after pairing). Best-effort, never undoes the receive.
+  const needImages = result.lines
+    .filter((l, i) => l.mapping === 'saved' && !resolved.lines![i].mapping?.image_url)
+    .map((l) => l.product_id);
+  let tiktokImages: unknown = null;
+  if (needImages.length) {
+    try {
+      const r = await deps.backfillTiktokImages(needImages);
+      tiktokImages = { requested: needImages.length, synced: r.synced ?? null, no_image: r.no_image ?? null };
+    } catch (e) {
+      tiktokImages = { requested: needImages.length, error: `ดึงรูปจาก TikTok ไม่สำเร็จ: ${(e as Error).message}` };
+    }
+  }
+
   return {
     saved: true,
     receive_order_id: result.receive_order.id,
@@ -309,6 +327,7 @@ async function toolCommit(deps: Deps, agent: Agent, args: {
       created: l.created, stock_after: l.stock_after, tiktok_mapping: l.mapping, tiktok_mapping_error: l.mapping_error,
     })),
     tiktok,
+    tiktok_images: tiktokImages,
   };
 }
 

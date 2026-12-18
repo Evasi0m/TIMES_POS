@@ -56,6 +56,7 @@ function makeDeps(over = {}) {
       { tiktok_sku_id: 'e', seller_sku: 'DW-5600BB-1', product_name: 'G' },
     ],
     mirrorToTiktok: vi.fn(async (items) => items.map((i) => ({ product_id: i.product_id, status: i.skip ? 'skipped' : 'ok' }))),
+    backfillTiktokImages: vi.fn(async (ids) => ({ ok: true, synced: ids.length, no_image: 0 })),
     ...over,
   };
   return deps;
@@ -194,6 +195,37 @@ describe('preview → commit', () => {
       expect.objectContaining({ product_id: 99002, skip: true }),
     ]);
     expect(r.data).toMatchObject({ saved: true, receive_order_id: 7000, total_with_vat: payload.header.total_value });
+  });
+
+  it('pulls TikTok photos for newly paired products that came without an image', async () => {
+    const deps = makeDeps();
+    const { data } = await call(deps, 'preview_receive_bills', { bills: [BILL] });
+    const r = await call(deps, 'commit_receive_bill', {
+      bill: BILL, preview_id: data.bills[0].preview_id, confirmed_by_user: true,
+      decisions: [{ line: 3, new_product: { retail_price: 7800 }, tiktok_sku: { tiktok_sku_id: 't9', seller_sku: 'EFR-539G-2A' } }],
+    });
+    expect(r.isError).toBe(false);
+    expect(deps.backfillTiktokImages).toHaveBeenCalledWith([99002]);
+    expect(r.data.tiktok_images).toEqual({ requested: 1, synced: 1, no_image: 0 });
+  });
+
+  it('skips the photo pull when the picked SKU already has an image, and reports a failed pull', async () => {
+    const withImage = makeDeps();
+    const p1 = await call(withImage, 'preview_receive_bills', { bills: [BILL] });
+    await call(withImage, 'commit_receive_bill', {
+      bill: BILL, preview_id: p1.data.bills[0].preview_id, confirmed_by_user: true,
+      decisions: [{ line: 3, new_product: { retail_price: 7800 }, tiktok_sku: { tiktok_sku_id: 't9', seller_sku: 'EFR-539G-2A', image_url: 'https://img/x.jpg' } }],
+    });
+    expect(withImage.backfillTiktokImages).not.toHaveBeenCalled();
+
+    const failing = makeDeps({ backfillTiktokImages: async () => { throw new Error('timeout'); } });
+    const p2 = await call(failing, 'preview_receive_bills', { bills: [BILL] });
+    const r = await call(failing, 'commit_receive_bill', {
+      bill: BILL, preview_id: p2.data.bills[0].preview_id, confirmed_by_user: true,
+      decisions: [{ line: 3, new_product: { retail_price: 7800 }, tiktok_sku: { tiktok_sku_id: 't9', seller_sku: 'EFR-539G-2A' } }],
+    });
+    expect(r.data.saved).toBe(true);
+    expect(r.data.tiktok_images.error).toMatch(/timeout/);
   });
 
   it('a TikTok failure after saving is reported, not thrown', async () => {
