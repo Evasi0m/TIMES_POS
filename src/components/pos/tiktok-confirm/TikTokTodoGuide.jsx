@@ -73,6 +73,7 @@ export default function TikTokTodoGuide({ todo, viewMode, netOk, onJump, onGoRev
             ))}
           </li>
         )}
+        <li className="ttc-guide__later"><ol className="contents">
         <Step n={2} state={s2}>
           {s2 === 'now' && onGoReview ? (
             <button type="button" className="ttc-guide__link" onClick={onGoReview}>
@@ -82,6 +83,7 @@ export default function TikTokTodoGuide({ todo, viewMode, netOk, onJump, onGoRev
         </Step>
         <Step n={3} state={s3}>{TTC_COPY.guideStep3}</Step>
         <Step n={4} state={s4}>{TTC_COPY.guideStep4}</Step>
+        </ol></li>
       </ol>
     </div>
   );
