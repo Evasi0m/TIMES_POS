@@ -5,6 +5,7 @@ import TikTokItemNavigator from './TikTokItemNavigator.jsx';
 import TikTokMatchSidePanel from './TikTokMatchSidePanel.jsx';
 import TikTokOrderReviewPane from './TikTokOrderReviewPane.jsx';
 import TikTokConfirmActionBar from './TikTokConfirmActionBar.jsx';
+import { buildTodoList } from './TikTokTodoGuide.jsx';
 import { mapError } from '../../../lib/error-map.js';
 import { persistTiktokConfirmMapping } from '../../../lib/tiktok-inventory-sync.js';
 import {
@@ -59,6 +60,7 @@ export default function TikTokOrderConfirmPane({
   const activeMatched = Boolean(activePick?.id);
   const stockBlocked = orderHasStockIssue(items, picks, catalog);
   const resolutionBlocked = orderNeedsResolutionAck(items, picks, substitutionMeta, matchConfirmed);
+  const todo = buildTodoList(items, picks, catalog, orderCtx, substitutionMeta, matchConfirmed);
 
   const handlePick = (itemId, p) => {
     setPicks(prev => ({
@@ -251,6 +253,9 @@ export default function TikTokOrderConfirmPane({
         netOk={netOk}
         stockBlocked={stockBlocked}
         resolutionBlocked={resolutionBlocked}
+        todo={todo}
+        onJump={backToMatch}
+        onGoReview={goToReview}
         onConfirm={onConfirm}
       />
     </div>

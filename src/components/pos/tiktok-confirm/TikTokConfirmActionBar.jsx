@@ -2,6 +2,7 @@ import React from 'react';
 import Icon from '../../ui/Icon.jsx';
 import DeferNetButton from '../DeferNetButton.jsx';
 import { TTC_COPY } from './copy.js';
+import TikTokTodoGuide from './TikTokTodoGuide.jsx';
 import { useCan } from '../../../lib/perm-context.js';
 
 function NetReceivedCard({ showNet, deferNet, setDeferNet, net, setNet, saving }) {
@@ -88,6 +89,9 @@ export default function TikTokConfirmActionBar({
   netOk,
   stockBlocked,
   resolutionBlocked,
+  todo = [],
+  onJump,
+  onGoReview,
   onConfirm,
 }) {
   // Viewers without pos.tiktok_confirm see the queue but can't confirm.
@@ -100,7 +104,15 @@ export default function TikTokConfirmActionBar({
 
   return (
     <div className="px-4 py-3 ttc-confirm-footer bg-surface-cream-strong shrink-0 space-y-2.5 min-w-0 overflow-hidden">
-      {reviewReady ? (
+      <TikTokTodoGuide
+        todo={todo}
+        viewMode={viewMode}
+        netOk={netOk}
+        onJump={onJump}
+        onGoReview={onGoReview}
+      />
+
+      {reviewReady && todo.length === 0 && (
         <NetReceivedCard
           showNet={showNet}
           deferNet={deferNet}
@@ -109,15 +121,6 @@ export default function TikTokConfirmActionBar({
           setNet={setNet}
           saving={saving}
         />
-      ) : (
-        <div className="text-xs text-muted flex items-center gap-2 px-1">
-          <Icon name="link" size={14}/>
-          <span>
-            {allMatched
-              ? TTC_COPY.actionGoReview
-              : TTC_COPY.actionPickAll}
-          </span>
-        </div>
       )}
 
       <button
@@ -127,7 +130,11 @@ export default function TikTokConfirmActionBar({
         disabled={!canConfirm}
       >
         {saving ? <span className="spinner"/> : <Icon name="check" size={18}/>}
-        {!allowed ? 'ไม่มีสิทธิ์ยืนยันออเดอร์ (ดูอย่างเดียว)' : blocked ? TTC_COPY.actionFixFirst : TTC_COPY.actionConfirmSale}
+        {!allowed ? 'ไม่มีสิทธิ์ยืนยันออเดอร์ (ดูอย่างเดียว)'
+          : todo.length ? TTC_COPY.actionTodoLeft(todo.length)
+          : blocked ? TTC_COPY.actionFixFirst
+          : viewMode !== 'review' ? TTC_COPY.actionGoReviewBtn
+          : TTC_COPY.actionConfirmSale}
       </button>
     </div>
   );
