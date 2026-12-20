@@ -6573,20 +6573,19 @@
 
 /* ── TikTok confirm: step-by-step guide above the confirm button ── */
 .ttc-guide { background: rgba(255,255,255,.72); border: 1px solid rgba(0,0,0,.08); }
-.ttc-guide__title { font-size: 11px; font-weight: 700; color: #6b4b00; margin-bottom: 3px; }
-.ttc-guide__steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.ttc-guide__later { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.ttc-guide__step { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.4; color: #8a8a8a; }
-.ttc-guide__dot { flex: none; width: 19px; height: 19px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: #ececec; color: #888; }
+.ttc-guide__steps { display: flex; flex-wrap: wrap; gap: 3px 14px; }
+.ttc-guide__step { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.35; color: #8a8a8a; }
+.ttc-guide__dot { flex: none; width: 18px; height: 18px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 700; background: #ececec; color: #888; }
 .ttc-guide__step--done { color: #0a7a43; }
 .ttc-guide__step--done .ttc-guide__dot { background: #0a7a43; color: #fff; }
-.ttc-guide__step--now { color: #1f1f1f; font-weight: 600; }
+.ttc-guide__step--now { color: #1f1f1f; font-weight: 700; }
 .ttc-guide__step--now .ttc-guide__dot { background: #e8336d; color: #fff; box-shadow: 0 0 0 3px rgba(232,51,109,.18); }
-.ttc-guide__todo { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 3px 27px; max-height: 92px; overflow-y: auto; }
-.ttc-guide__todo-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 8px; border-radius: 10px; border: 1px solid #f0c36a; background: #fff8e6; color: #5c3d00; cursor: pointer; }
+.ttc-guide__todo { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 58px; overflow-y: auto; }
+.ttc-guide__todo-row { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 3px; border-radius: 999px; border: 1px solid #f0c36a; background: #fff8e6; color: #5c3d00; cursor: pointer; font-size: 11.5px; white-space: nowrap; }
 .ttc-guide__todo-row:hover { background: #ffefc4; }
 .ttc-guide__todo-row--stock { border-color: #f2a39d; background: #fff0ef; color: #8f1d15; }
-.ttc-guide__todo-num { flex: none; width: 20px; height: 20px; border-radius: 6px; background: rgba(0,0,0,.08); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-.ttc-guide__todo-name { display: block; font-size: 12.5px; font-weight: 700; }
-.ttc-guide__todo-what { display: block; font-size: 11.5px; line-height: 1.35; opacity: .9; }
+.ttc-guide__todo-num { flex: none; width: 18px; height: 18px; border-radius: 999px; background: rgba(0,0,0,.09); font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.ttc-guide__todo-name { font-weight: 700; }
+.ttc-guide__todo-what { opacity: .85; }
+.ttc-guide__hint { margin-top: 5px; font-size: 11px; line-height: 1.35; color: #7a5200; }
 .ttc-guide__link { font-weight: 700; color: #e8336d; text-decoration: underline; }
