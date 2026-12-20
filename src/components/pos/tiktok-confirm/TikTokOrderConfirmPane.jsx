@@ -48,7 +48,7 @@ export default function TikTokOrderConfirmPane({
 
   useEffect(() => {
     if (!order?.id) return;
-    const first = items.find(it => !picks[it.id]?.id);
+    const first = buildTodoList(items, picks, catalog, { items, picks }, substitutionMeta, matchConfirmed)[0];
     setActiveItemId(first?.id ?? items[0]?.id ?? null);
     setViewMode('match');
   }, [order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -143,6 +143,8 @@ export default function TikTokOrderConfirmPane({
     try {
       await persistTiktokConfirmMapping(item, pick);
       setMatchConfirmed(prev => ({ ...prev, [itemId]: true }));
+      const nextTodo = todo.find(t => t.id !== itemId);
+      if (nextTodo) setActiveItemId(nextTodo.id);
       setSubstitutionMeta(prev => ({
         ...prev,
         [itemId]: defaultSubstitutionMeta(),
@@ -166,6 +168,9 @@ export default function TikTokOrderConfirmPane({
     else if (!activeItemId && items[0]) setActiveItemId(items[0].id);
   };
 
+  // Desktop (lg+): two columns, each scrolls on its own — order + item list
+  // on the left, the selected item (or review) + guide + confirm on the
+  // right. Mobile: one column that scrolls, action bar sticks to the bottom.
   return (
     <div className="flex flex-col h-full min-h-0 bg-surface-cream-strong">
       <TikTokStepProgress
@@ -176,93 +181,89 @@ export default function TikTokOrderConfirmPane({
         resolutionBlocked={resolutionBlocked}
       />
 
-      <div className="px-4 pt-2.5 pb-1.5 shrink-0">
-        <TikTokOrderSummaryCard order={order}/>
-      </div>
-
-      {/* Navigator + item panel scroll together so the panel (with its
-          confirm-match / substitute controls) never collapses to zero
-          height on short screens. */}
-      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
-      {viewMode === 'match' && items.length > 1 && (
-        <div className="px-4 pb-1.5 shrink-0 min-w-0">
+      <div className="ttc-confirm-grid flex-1 min-h-0 overflow-y-auto lg:overflow-hidden">
+        <aside className="ttc-confirm-grid__left min-w-0 px-4 pt-2.5 pb-3 space-y-2.5 lg:min-h-0 lg:overflow-y-auto">
+          <TikTokOrderSummaryCard order={order}/>
           <TikTokItemNavigator
             items={items}
-            activeItemId={activeItemId}
+            activeItemId={viewMode === 'match' ? activeItemId : null}
             picks={picks}
             orderCtx={orderCtx}
             catalog={catalog}
             substitutionMeta={substitutionMeta}
             matchConfirmed={matchConfirmed}
             disabled={saving}
-            onSelect={setActiveItemId}
+            onSelect={(id) => backToMatch(id)}
             onClear={handleClear}
           />
-        </div>
-      )}
+        </aside>
 
-      <div className="ttc-match-side-panel-wrap flex-1 px-3 pb-2" style={{ minHeight: 340 }}>
-        {items.length ? (
-          viewMode === 'review' ? (
-            <TikTokOrderReviewPane
-              items={items}
-              picks={picks}
-              orderCtx={orderCtx}
-              catalog={catalog}
-              substitutionMeta={substitutionMeta}
-              matchConfirmed={matchConfirmed}
-              disabled={saving}
-              onSubstitutionChange={handleSubstitutionChange}
-              onChangeProduct={backToMatch}
-              onBackToMatch={() => backToMatch(null)}
-            />
-          ) : (
-            <TikTokMatchSidePanel
-              item={activeItem}
-              matched={activeMatched}
-              pick={activePick}
-              orderCtx={orderCtx}
-              disabled={saving}
-              catalog={catalog}
-              catalogLoading={catalogLoading}
-              catalogError={catalogError}
-              onRetryCatalog={onRetryCatalog}
-              onPick={(p) => activeItem && handlePick(activeItem.id, p)}
-              onClear={handleClear}
-              onGoToReview={goToReview}
-              allMatched={allMatched}
-              matchConfirmed={matchConfirmed}
-              substitutionMeta={substitutionMeta}
-              onConfirmMatch={handleConfirmMatch}
-              onSubstitutionChange={handleSubstitutionChange}
-              matchConfirmBusy={matchConfirmBusy === activeItem?.id}
-              resolutionBlocked={resolutionBlocked}
-            />
-          )
-        ) : (
-          <div className="glass-soft !bg-surface-strong/75 ring-1 ring-hairline shadow-sm rounded-lg p-6 text-sm text-muted text-center">
-            ไม่มีรายการสินค้า
+        <section className="ttc-confirm-grid__right min-w-0 flex flex-col lg:min-h-0">
+          <div className="px-3 pt-2.5 pb-2 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
+            {items.length ? (
+              viewMode === 'review' ? (
+                <TikTokOrderReviewPane
+                  items={items}
+                  picks={picks}
+                  orderCtx={orderCtx}
+                  catalog={catalog}
+                  substitutionMeta={substitutionMeta}
+                  matchConfirmed={matchConfirmed}
+                  disabled={saving}
+                  onSubstitutionChange={handleSubstitutionChange}
+                  onChangeProduct={backToMatch}
+                  onBackToMatch={() => backToMatch(null)}
+                />
+              ) : (
+                <div className="ttc-match-side-panel-wrap" style={activeMatched ? undefined : { height: '100%', minHeight: 440 }}>
+                  <TikTokMatchSidePanel
+                    item={activeItem}
+                    matched={activeMatched}
+                    pick={activePick}
+                    orderCtx={orderCtx}
+                    disabled={saving}
+                    catalog={catalog}
+                    catalogLoading={catalogLoading}
+                    catalogError={catalogError}
+                    onRetryCatalog={onRetryCatalog}
+                    onPick={(p) => activeItem && handlePick(activeItem.id, p)}
+                    onClear={handleClear}
+                    onGoToReview={goToReview}
+                    allMatched={allMatched}
+                    matchConfirmed={matchConfirmed}
+                    substitutionMeta={substitutionMeta}
+                    onConfirmMatch={handleConfirmMatch}
+                    onSubstitutionChange={handleSubstitutionChange}
+                    matchConfirmBusy={matchConfirmBusy === activeItem?.id}
+                    resolutionBlocked={resolutionBlocked}
+                  />
+                </div>
+              )
+            ) : (
+              <div className="glass-soft !bg-surface-strong/75 ring-1 ring-hairline shadow-sm rounded-lg p-6 text-sm text-muted text-center">
+                ไม่มีรายการสินค้า
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      </div>
 
-      <TikTokConfirmActionBar
-        net={net}
-        setNet={setNet}
-        deferNet={deferNet}
-        setDeferNet={setDeferNet}
-        saving={saving}
-        allMatched={allMatched}
-        viewMode={viewMode}
-        netOk={netOk}
-        stockBlocked={stockBlocked}
-        resolutionBlocked={resolutionBlocked}
-        todo={todo}
-        onJump={backToMatch}
-        onGoReview={goToReview}
-        onConfirm={onConfirm}
-      />
+          <TikTokConfirmActionBar
+            net={net}
+            setNet={setNet}
+            deferNet={deferNet}
+            setDeferNet={setDeferNet}
+            saving={saving}
+            allMatched={allMatched}
+            viewMode={viewMode}
+            netOk={netOk}
+            stockBlocked={stockBlocked}
+            resolutionBlocked={resolutionBlocked}
+            todo={todo}
+            onJump={backToMatch}
+            onGoReview={goToReview}
+            onConfirm={onConfirm}
+          />
+        </section>
+      </div>
     </div>
   );
 }

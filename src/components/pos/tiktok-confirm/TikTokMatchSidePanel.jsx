@@ -46,7 +46,6 @@ function MatchedCompactCard({
   const showConfirm = needsMatchConfirm(item, pick, matchConfirmed) && !substitute;
   const showSubst = needsSubstitutionOption(item, pick, meta, matchConfirmed);
   const needsResolution = lineNeedsResolutionAck(item, pick, meta, matchConfirmed);
-  const statusMsg = skuMatchStatusMessage(item, pick, matchConfirmed);
   const { tier } = resolvePickSkuMatchTier(item, pick);
   const suffixOk = tier === 'suffix' && !mismatch && !needsResolution;
   const resolved = confirmed || substitute;
@@ -54,7 +53,7 @@ function MatchedCompactCard({
   return (
     <div
       className={
-        'ttc-matched-compact ttc-bento rounded-xl border p-3 flex flex-col min-h-0 min-w-0 overflow-hidden ' +
+        'ttc-matched-compact ttc-bento rounded-xl border p-3 flex flex-col min-w-0 ' +
         (shortfall
           ? 'border-[#b3261e]/35 bg-[#fdecea]/70'
           : needsResolution
@@ -98,71 +97,62 @@ function MatchedCompactCard({
           {TTC_COPY.suffixSameModel}
         </div>
       )}
-      {statusMsg && !substitute && !confirmed && (
-        <div className="text-xs mt-2 leading-relaxed text-amber-800">
-          {statusMsg}
+      {(confirmed || substitute) && (
+        <div className="ttc-choice-done mt-2">
+          <Icon name="check" size={14}/>
+          {confirmed ? TTC_COPY.matchConfirmedAutofill : TTC_COPY.substReadyReview}
+          {substitute && !disabled && (
+            <button type="button" className="ttc-choice-undo" onClick={() => onSubstitutionChange?.(item.id, { substitute: false, note: '' })}>
+              <Icon name="x" size={12}/>
+            </button>
+          )}
         </div>
       )}
-      {substitute && (
-        <div className="text-xs text-[#0a5a32] mt-2 leading-relaxed flex items-start gap-1.5">
-          <Icon name="check" size={14} className="shrink-0 mt-0.5"/>
-          {TTC_COPY.substReadyReview}
-        </div>
-      )}
-      {confirmed && (
-        <div className="text-xs text-[#0a5a32] mt-2 leading-relaxed flex items-start gap-1.5">
-          <Icon name="check" size={14} className="shrink-0 mt-0.5"/>
-          {TTC_COPY.matchConfirmedAutofill}
-        </div>
-      )}
-      {needsResolution && showConfirm && showSubst && !disabled && (
-        <div className="text-[10px] text-muted text-center mt-2.5">{TTC_COPY.pickOneOption}</div>
-      )}
-      {showConfirm && onConfirmMatch && !disabled && (
-        <button
-          type="button"
-          className="btn-primary !py-2 !text-xs mt-2.5 w-full max-w-full"
-          disabled={matchConfirmBusy || substitute}
-          onClick={() => onConfirmMatch(item.id)}
-        >
-          {matchConfirmBusy ? <span className="spinner"/> : <Icon name="check" size={13}/>}
-          {TTC_COPY.confirmMatch}
-        </button>
-      )}
-      {showSubst && !disabled && (
+      {needsResolution && !disabled && (showConfirm || showSubst) && (
         <>
-          {showConfirm && (
-            <div className="text-[10px] text-muted text-center my-1">{TTC_COPY.orDivider}</div>
-          )}
-          <label className="ttc-rl__check ttc-bento flex items-start gap-2.5 rounded-xl border border-amber-400/45 p-2.5 cursor-pointer min-w-0 mt-1">
-            <input
-              type="checkbox"
-              className="mt-0.5 w-4 h-4 shrink-0"
-              checked={substitute}
-              disabled={disabled || confirmed}
-              onChange={e => onSubstitutionChange?.(item.id, {
-                substitute: e.target.checked,
-                note: meta?.note || '',
-              })}
-            />
-            <span className="min-w-0">
-              <span className="text-xs font-semibold text-amber-900">{TTC_COPY.substLong}</span>
-              <span className="block text-[10px] text-amber-800/90 mt-0.5 leading-relaxed">
-                {TTC_COPY.substLongHint}
-              </span>
-            </span>
-          </label>
-          {substitute && (
-            <input
-              type="text"
-              className="input !text-xs w-full min-w-0 mt-1.5"
-              placeholder="หมายเหตุ (ถ้ามี)"
-              value={meta?.note || ''}
-              disabled={disabled}
-              onChange={e => onSubstitutionChange?.(item.id, { substitute: true, note: e.target.value })}
-            />
-          )}
+          <div className="ttc-choice-q">{TTC_COPY.resolveQuestion}</div>
+          <div className="ttc-choice-grid">
+            {showConfirm && onConfirmMatch && (
+              <button
+                type="button"
+                className="ttc-choice ttc-choice--same"
+                disabled={matchConfirmBusy}
+                onClick={() => onConfirmMatch(item.id)}
+              >
+                {matchConfirmBusy ? <span className="spinner"/> : (
+                  <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+                    <circle cx="24" cy="24" r="22" fill="#0a7a43"/>
+                    <path d="M14 24.5l7 7 13-14" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                )}
+                <span className="ttc-choice__label">{TTC_COPY.confirmMatch}</span>
+              </button>
+            )}
+            {showSubst && (
+              <button
+                type="button"
+                className="ttc-choice ttc-choice--other"
+                onClick={() => onSubstitutionChange?.(item.id, { substitute: true, note: meta?.note || '' })}
+              >
+                <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+                  <circle cx="24" cy="24" r="22" fill="#d97706"/>
+                  <path d="M14 19h18l-5-5M34 29H16l5 5" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+                <span className="ttc-choice__label">{TTC_COPY.substLong}</span>
+                <span className="ttc-choice__sub">{TTC_COPY.substLongHint}</span>
+              </button>
+            )}
+          </div>
         </>
+      )}
+      {substitute && !disabled && (
+        <input
+          type="text"
+          className="input !text-xs w-full min-w-0 mt-1.5"
+          placeholder="หมายเหตุ (ถ้ามี)"
+          value={meta?.note || ''}
+          onChange={e => onSubstitutionChange?.(item.id, { substitute: true, note: e.target.value })}
+        />
       )}
       {shortfall && (
         <div className="text-xs text-[#b3261e] mt-2 leading-relaxed">
@@ -206,7 +196,7 @@ export default function TikTokMatchSidePanel({
   if (!item) {
     return (
       <div className="flex items-center justify-center h-full p-6 text-sm text-muted text-center">
-        เลือกรายการจากด้านบน
+        เลือกรายการทางซ้าย
       </div>
     );
   }
@@ -219,7 +209,7 @@ export default function TikTokMatchSidePanel({
 
   if (matched) {
     return (
-      <div className="ttc-match-side-panel ttc-focus-pane flex flex-col h-full min-h-0 p-3 gap-2 overflow-hidden">
+      <div className="ttc-match-side-panel ttc-focus-pane flex flex-col p-3 gap-2">
         <div className={'ttc-focus-item-head shrink-0' + (shortfall ? '' : ' ttc-focus-item-head--matched')}>
           <SkuThumb url={item.sku_image_url} sizeClass="w-10 h-10" iconSize={18}/>
           <div className="min-w-0 flex-1">
@@ -230,7 +220,7 @@ export default function TikTokMatchSidePanel({
             </div>
           </div>
         </div>
-        <div className="flex-1 min-h-0 flex flex-col justify-center gap-2">
+        <div className="flex flex-col gap-2">
           <MatchedCompactCard
             item={item}
             pick={pick}
@@ -244,11 +234,6 @@ export default function TikTokMatchSidePanel({
             matchConfirmBusy={matchConfirmBusy}
             disabled={disabled}
           />
-          {resolutionBlocked && (
-            <div className="text-xs text-amber-800 text-center leading-relaxed px-1">
-              {TTC_COPY.resolutionHint}
-            </div>
-          )}
           {canReview && onGoToReview && !disabled && (
             <button
               type="button"

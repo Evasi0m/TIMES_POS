@@ -3199,8 +3199,8 @@
     height: min(90vh, 820px);
   }
   .ttc-modal-card--confirm {
-    max-width: min(96vw, 900px);
-    height: min(90vh, 820px);
+    max-width: min(96vw, 1320px);
+    height: min(94vh, 920px);
   }
 }
 
@@ -6589,3 +6589,27 @@
 .ttc-guide__todo-what { opacity: .85; }
 .ttc-guide__hint { margin-top: 5px; font-size: 11px; line-height: 1.35; color: #7a5200; }
 .ttc-guide__link { font-weight: 700; color: #e8336d; text-decoration: underline; }
+
+/* ── TikTok confirm: two-column desktop layout ── */
+@media (min-width: 1024px) {
+  .ttc-confirm-grid { display: grid; grid-template-columns: minmax(340px, 5fr) 7fr; }
+  .ttc-confirm-grid__left { border-right: 1px solid var(--hairline, rgba(0,0,0,.08)); }
+  .ttc-focus-nav--list .ttc-focus-nav__track { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+  .ttc-focus-nav--list .ttc-focus-chip { max-width: none; width: 100%; }
+  .ttc-guide__todo { display: none; }
+}
+
+/* ── TikTok confirm: big two-way choice (same model / ship another) ── */
+.ttc-choice-q { margin-top: 12px; text-align: center; font-size: 15px; font-weight: 700; color: #1f1f1f; }
+.ttc-choice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+.ttc-choice { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 112px; padding: 12px; border-radius: 16px; border: 2px solid transparent; background: #fff; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
+.ttc-choice:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.ttc-choice:disabled { opacity: .6; cursor: wait; }
+.ttc-choice--same { border-color: rgba(10,122,67,.35); }
+.ttc-choice--same:hover { border-color: #0a7a43; }
+.ttc-choice--other { border-color: rgba(217,119,6,.35); }
+.ttc-choice--other:hover { border-color: #d97706; }
+.ttc-choice__label { font-size: 15px; font-weight: 700; color: #1f1f1f; }
+.ttc-choice__sub { font-size: 11px; color: #8a8a8a; margin-top: -4px; }
+.ttc-choice-done { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #0a5a32; }
+.ttc-choice-undo { margin-left: auto; width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,.06); color: #666; }

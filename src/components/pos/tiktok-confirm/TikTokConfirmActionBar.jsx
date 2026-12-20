@@ -2,7 +2,6 @@ import React from 'react';
 import Icon from '../../ui/Icon.jsx';
 import DeferNetButton from '../DeferNetButton.jsx';
 import { TTC_COPY } from './copy.js';
-import TikTokTodoGuide from './TikTokTodoGuide.jsx';
 import { useCan } from '../../../lib/perm-context.js';
 
 function NetReceivedCard({ showNet, deferNet, setDeferNet, net, setNet, saving }) {
@@ -103,14 +102,7 @@ export default function TikTokConfirmActionBar({
   const blocked = reviewReady && (stockBlocked || resolutionBlocked);
 
   return (
-    <div className="px-4 py-3 ttc-confirm-footer bg-surface-cream-strong shrink-0 space-y-2.5 min-w-0 overflow-hidden">
-      <TikTokTodoGuide
-        todo={todo}
-        viewMode={viewMode}
-        netOk={netOk}
-        onJump={onJump}
-        onGoReview={onGoReview}
-      />
+    <div className="px-4 py-3 ttc-confirm-footer bg-surface-cream-strong shrink-0 space-y-2.5 min-w-0 sticky bottom-0 z-10 lg:static">
 
       {reviewReady && todo.length === 0 && (
         <NetReceivedCard

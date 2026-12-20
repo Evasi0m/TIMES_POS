@@ -31,7 +31,7 @@ export default function TikTokItemNavigator({
   if (!items.length) return null;
 
   return (
-    <div className="ttc-focus-nav shrink-0 min-w-0">
+    <div className="ttc-focus-nav ttc-focus-nav--list shrink-0 min-w-0">
       <div className="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1.5 inline-flex items-center gap-1.5">
         <Icon name="link" size={11}/> {TTC_COPY.navMatchItems(items.length)}
       </div>
