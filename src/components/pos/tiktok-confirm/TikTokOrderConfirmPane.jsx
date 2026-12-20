@@ -172,7 +172,7 @@ export default function TikTokOrderConfirmPane({
   // on the left, the selected item (or review) + guide + confirm on the
   // right. Mobile: one column that scrolls, action bar sticks to the bottom.
   return (
-    <div className="flex flex-col h-full min-h-0 bg-surface-cream-strong">
+    <div className="ttc-cf flex flex-col h-full min-h-0 bg-surface-cream-strong">
       <TikTokStepProgress
         allMatched={allMatched}
         viewMode={viewMode}

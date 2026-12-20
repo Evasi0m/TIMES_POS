@@ -55,10 +55,10 @@ function MatchedCompactCard({
       className={
         'ttc-matched-compact ttc-bento rounded-xl border p-3 flex flex-col min-w-0 ' +
         (shortfall
-          ? 'border-[#b3261e]/35 bg-[#fdecea]/70'
+          ? 'ttc-mc--bad'
           : needsResolution
-            ? 'border-amber-400/40 bg-amber-50/60'
-            : 'border-[#0a7a43]/25 bg-[#e6f7ed]/60')
+            ? 'ttc-mc--warn'
+            : 'ttc-mc--ok')
       }
     >
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2 min-w-0">

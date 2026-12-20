@@ -6613,3 +6613,76 @@
 .ttc-choice__sub { font-size: 11px; color: #8a8a8a; margin-top: -4px; }
 .ttc-choice-done { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #0a5a32; }
 .ttc-choice-undo { margin-left: auto; width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,.06); color: #666; }
+
+/* ── TikTok confirm: palette A — white cards, one pink accent (light theme) ──
+   Status shows as a small dot + word, never a filled row. Pink only marks
+   "act here": current step, selected item, enabled confirm button. */
+:root:not([data-theme='dark']) .ttc-cf {
+  --cf-pg: #EEEDEA; --cf-card: #FFFFFF; --cf-side: #FAFAF8; --cf-line: #E6E3DE; --cf-chip: #F1EFEB;
+  --cf-ink: #1C1B1A; --cf-muted: #6B6862; --cf-accent: #E5326B; --cf-accent-soft: #FDEBF1;
+  --cf-ok: #13795B; --cf-warn: #B45309; --cf-bad: #C0362C;
+  background: var(--cf-card) !important; color: var(--cf-ink);
+}
+:root:not([data-theme='dark']) .ttc-pending-modal:has(.ttc-cf) { background: var(--cf-card, #fff) !important; }
+:root:not([data-theme='dark']) .ttc-pending-modal:has(.ttc-cf) .ttc-coral-header {
+  background: #fff !important; border-bottom: 1px solid #E6E3DE; box-shadow: none !important;
+}
+:root:not([data-theme='dark']) .ttc-pending-modal:has(.ttc-cf) .ttc-coral-header::before,
+:root:not([data-theme='dark']) .ttc-pending-modal:has(.ttc-cf) .ttc-coral-header::after { display: none !important; }
+:root:not([data-theme='dark']) .ttc-pending-modal:has(.ttc-cf) .ttc-modal-header__title { color: #1C1B1A !important; }
+:root:not([data-theme='dark']) .ttc-pending-modal:has(.ttc-cf) .ttc-modal-header__sub { color: #6B6862 !important; }
+
+/* step bar */
+:root:not([data-theme='dark']) .ttc-cf .ttc-step-bar { background: var(--cf-card); border-color: var(--cf-line) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-step-bar .bg-\[\#f42f68\] { background: var(--cf-accent) !important; box-shadow: 0 0 0 3px var(--cf-accent-soft) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-step-bar .bg-\[\#0a7a43\] { background: var(--cf-ok) !important; }
+
+/* columns */
+:root:not([data-theme='dark']) .ttc-cf .ttc-confirm-grid__left { background: var(--cf-side); border-color: var(--cf-line) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-confirm-footer { background: var(--cf-card) !important; border-top: 1px solid var(--cf-line); }
+
+/* order card: neutral, no teal */
+:root:not([data-theme='dark']) .ttc-cf .ttc-order-strip { background: var(--cf-card) !important; border: 1px solid var(--cf-line) !important; box-shadow: none !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-order-strip::before,
+:root:not([data-theme='dark']) .ttc-cf .ttc-order-strip::after { display: none !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-order-strip__icon { background: var(--cf-chip) !important; color: var(--cf-ink) !important; box-shadow: none !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-teal-ink { color: var(--cf-ink) !important; }
+
+/* item list rows: no fills, status by text colour */
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip { background: transparent !important; border-color: transparent !important; box-shadow: none !important; border-radius: 12px; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip:hover { background: var(--cf-card) !important; border-color: var(--cf-line) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip--active { background: var(--cf-card) !important; border-color: var(--cf-accent) !important; box-shadow: 0 0 0 3px var(--cf-accent-soft) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip__name { color: var(--cf-ink); font-weight: 600; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip--matched .ttc-focus-chip__status span { color: var(--cf-muted) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip--matched .ttc-focus-chip__status svg { color: var(--cf-ok); }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip--subst .ttc-focus-chip__status span,
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip--pending .ttc-focus-chip__status span { color: var(--cf-warn) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip--stock-warn .ttc-focus-chip__status span { color: var(--cf-bad) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip__num { background: var(--cf-chip) !important; color: var(--cf-muted) !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-chip__change { background: var(--cf-card) !important; border: 1px solid var(--cf-line) !important; color: var(--cf-muted) !important; box-shadow: none !important; }
+
+/* right panel cards */
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-pane { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-focus-item-head { background: var(--cf-card) !important; border: 1px solid var(--cf-line) !important; box-shadow: none !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-matched-compact { box-shadow: none !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-mc--ok { background: var(--cf-card); border-color: var(--cf-line); }
+:root:not([data-theme='dark']) .ttc-cf .ttc-mc--warn { background: #FFFBF3; border-color: #F0C98A; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-mc--bad { background: #FFF7F6; border-color: #EFB7B1; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-choice { border: 1.5px solid var(--cf-line); }
+:root:not([data-theme='dark']) .ttc-cf .ttc-choice:hover { border-color: var(--cf-ink); }
+:root:not([data-theme='dark']) .ttc-cf .ttc-choice--other circle { fill: var(--cf-ink); }
+:root:not([data-theme='dark']) .ttc-cf .ttc-choice--same circle { fill: var(--cf-ok); }
+:root:not([data-theme='dark']) .ttc-cf .btn-secondary { background: var(--cf-card) !important; border: 1px solid var(--cf-line) !important; color: var(--cf-muted) !important; box-shadow: none !important; background-image: none !important; }
+:root:not([data-theme='dark']) .ttc-cf .btn-primary { background: var(--cf-ink) !important; background-image: none !important; color: #fff !important; border-color: var(--cf-ink) !important; box-shadow: none !important; }
+:root:not([data-theme='dark']) .ttc-cf .ttc-match-callout { background: var(--cf-chip) !important; border: 0 !important; }
+
+/* confirm button: solid pink when ready, flat gray when not */
+:root:not([data-theme='dark']) .ttc-cf .btn-ttc-coral-mesh {
+  background: var(--cf-accent) !important; border: 0 !important; text-shadow: none !important; border-radius: 14px;
+  box-shadow: 0 6px 18px -6px rgba(229, 50, 107, .55) !important;
+}
+:root:not([data-theme='dark']) .ttc-cf .btn-ttc-coral-mesh::before { display: none; }
+:root:not([data-theme='dark']) .ttc-cf .btn-ttc-coral-mesh:disabled {
+  background: #ECEAE6 !important; color: #8E8A83 !important; box-shadow: none !important; opacity: 1 !important;
+}
+:root:not([data-theme='dark']) .ttc-cf .ttc-net-card { background: var(--cf-side) !important; border: 1px solid var(--cf-line) !important; box-shadow: none !important; }
