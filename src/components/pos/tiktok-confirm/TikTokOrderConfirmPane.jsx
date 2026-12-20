@@ -180,6 +180,10 @@ export default function TikTokOrderConfirmPane({
         <TikTokOrderSummaryCard order={order}/>
       </div>
 
+      {/* Navigator + item panel scroll together so the panel (with its
+          confirm-match / substitute controls) never collapses to zero
+          height on short screens. */}
+      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
       {viewMode === 'match' && items.length > 1 && (
         <div className="px-4 pb-1.5 shrink-0 min-w-0">
           <TikTokItemNavigator
@@ -197,7 +201,7 @@ export default function TikTokOrderConfirmPane({
         </div>
       )}
 
-      <div className="ttc-match-side-panel-wrap flex-1 min-h-0 px-3 pb-2">
+      <div className="ttc-match-side-panel-wrap flex-1 px-3 pb-2" style={{ minHeight: 340 }}>
         {items.length ? (
           viewMode === 'review' ? (
             <TikTokOrderReviewPane
@@ -240,6 +244,7 @@ export default function TikTokOrderConfirmPane({
             ไม่มีรายการสินค้า
           </div>
         )}
+      </div>
       </div>
 
       <TikTokConfirmActionBar
