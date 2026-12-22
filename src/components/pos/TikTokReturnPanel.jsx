@@ -11,6 +11,7 @@ import {
   TIKTOK_RETURN_CHANGED_EVENT,
 } from '../../lib/tiktok-stock-resolution.js';
 import { runReturnMirrorWithFeedback, logMirrorBackgroundError } from '../../lib/tiktok-inventory-sync.js';
+import TikTokQueueButton from './TikTokQueueButton.jsx';
 import TikTokReturnModal from './tiktok-return/TikTokReturnModal.jsx';
 import { SORT_OLDEST } from './tiktok-confirm/helpers.js';
 import { TTR_COPY } from './tiktok-return/copy.js';
@@ -143,33 +144,10 @@ export default function TikTokReturnPanel({ toast }) {
   };
 
   const count = orders.length;
-  const countLabel = count > 99 ? '99+' : count;
-  const badgeAria = `${TTR_COPY.badgeLabel} ${count} รายการ`;
-  const mobileBtnSize = 40;
-  const mobileCountFont = Math.max(11, Math.round(mobileBtnSize * 0.35));
-
-  const badge = (
-    <>
-      <div className="ttc-return-mobile lg:hidden">
-        <button type="button" onClick={() => setOpen(true)} aria-label={badgeAria} title={TTR_COPY.badgeLabel}
-          className={'ttc-return-count-btn' + (count === 0 ? ' ttc-return-count-btn--empty' : '')}
-          style={{ width: mobileBtnSize, height: mobileBtnSize }}>
-          <span className="ttc-return-count-btn__num" style={{ fontSize: mobileCountFont }} aria-hidden="true">{countLabel}</span>
-        </button>
-      </div>
-      <div className="pending-bell hidden lg:block">
-        <button type="button" onClick={() => setOpen(true)} aria-label={badgeAria}
-          className={'ttc-return-badge font-display ttc-amber-mesh-surface' + (count === 0 ? ' ttc-return-badge--empty' : '')}>
-          <span className="ttc-return-badge__count"><span className="ttc-return-badge__count-num">{countLabel}</span></span>
-          <span className="ttc-return-badge__label">{TTR_COPY.badgeLabelShort}</span>
-        </button>
-      </div>
-    </>
-  );
-
   return (
     <>
-      {badge}
+      <TikTokQueueButton kind="return" count={count} label={TTR_COPY.badgeLabelShort}
+        title={TTR_COPY.badgeLabel} onClick={() => setOpen(true)}/>
       {open && createPortal(
         <TikTokReturnModal closing={closing} onClose={closeAll} onBack={backToList} activeOrder={activeOrder}
           count={count} sortedOrders={sortedOrders} sortOrder={sortOrder} onSortChange={setSortOrder}

@@ -25,6 +25,7 @@
 // its prefixes overlap with other brands' single-letter prefixes.
 // ────────────────────────────────────────────────────────────────────────
 import { fallbackImageUrl } from './product-image-fallback.js';
+import { nameMatchRank } from './name-search.js';
 
 export const BRAND_RULES = [
   // Seiko: starts with S + one of N/R/K/S/U/X/Y/W/E/D/P + letter|digit. Excludes "SHE" (Casio Sheen).
@@ -237,7 +238,10 @@ export function filterProducts(list, state) {
   if (state.query && state.query.trim()) {
     const raw = state.query.trim();
     const q = raw.toLowerCase().replace(/[\s\-_.]/g, '');
-    if (q) d = d.filter(p => p._searchText.includes(q) || (p.barcode || '') === raw);
+    if (q) {
+      d = d.filter(p => p._searchText.includes(q) || (p.barcode || '') === raw
+        || nameMatchRank(p.name, raw) > 0);
+    }
   }
   return d;
 }

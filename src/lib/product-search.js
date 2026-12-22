@@ -1,7 +1,9 @@
 // Server-side product search for ProductsView (search-first / Tier B).
-// POS uses inline queries; this module shares select shape + image mapping.
+// POS uses searchPosProducts(); both share the forgiving name rule in name-search.js.
 
 import { PRODUCT_LIST_SELECT } from './product-catalog-cache.js';
+import { applyNameSearch, nameSearchFetchLimit, queryTokens, rankByName } from './name-search.js';
+import { searchOfflineCatalog } from './offline-catalog.js';
 
 export const PRODUCT_SEARCH_LIMIT = 50;
 
@@ -23,7 +25,7 @@ export function normalizeSearchRow(row) {
 }
 
 /**
- * Search by barcode (exact) or product name (ilike). Returns up to `limit` rows.
+ * Search by barcode (exact) or product name (see name-search.js). Returns up to `limit` rows.
  * @returns {Promise<{ data: object[], error: Error | null }>}
  */
 export async function searchProducts(sb, query, { limit = PRODUCT_SEARCH_LIMIT } = {}) {
@@ -39,14 +41,37 @@ export async function searchProducts(sb, query, { limit = PRODUCT_SEARCH_LIMIT }
     return { data: (data || []).map(normalizeSearchRow), error };
   }
 
-  const { data, error } = await sb
-    .from('products')
-    .select(SEARCH_SELECT)
-    .ilike('name', `%${q}%`)
+  if (!queryTokens(q).length) return { data: [], error: null };
+  const { data, error } = await applyNameSearch(sb.from('products').select(SEARCH_SELECT), q)
     .order('current_stock', { ascending: false })
-    .limit(limit);
+    .limit(nameSearchFetchLimit(limit));
 
-  return { data: (data || []).map(normalizeSearchRow), error };
+  return { data: rankByName(data, q, limit).map(normalizeSearchRow), error };
+}
+
+/**
+ * POS lookup: an exact barcode wins, otherwise match by name.
+ * @returns {Promise<{ barcodeHit: object|null, rows: object[], error: Error|null }>}
+ */
+export async function searchPosProducts(sb, query, { limit = 20 } = {}) {
+  const q = (query || '').trim();
+  const { data: hit, error: e1 } = await sb.from('products').select('*').eq('barcode', q).limit(1);
+  if (e1) return { barcodeHit: null, rows: [], error: e1 };
+  if (hit?.length) return { barcodeHit: hit[0], rows: [], error: null };
+  if (!queryTokens(q).length) return { barcodeHit: null, rows: [], error: null };
+  const { data, error } = await applyNameSearch(
+    sb.from('products').select('*, product_images(image_url,status,updated_at)'), q,
+  ).order('current_stock', { ascending: false }).limit(nameSearchFetchLimit(limit));
+  return { barcodeHit: null, rows: rankByName(data, q, limit), error };
+}
+
+/** Camera scan: one barcode, falling back to the device copy when offline. */
+export async function findPosBarcode(sb, code) {
+  const { data, error } = await sb.from('products').select('*').eq('barcode', code).limit(1);
+  if (!error) return data?.[0] || null;
+  const local = await searchOfflineCatalog(code);
+  if (!local) throw error;
+  return local.barcodeHit;
 }
 
 /** True when chip / advanced filters need the full in-memory catalog. */

@@ -16,6 +16,7 @@ import { mapError } from '../../lib/error-map.js';
 import { getProductCatalog } from '../../lib/product-catalog-cache.js';
 import { pollTikTokOrders, formatPollToast } from '../../lib/tiktok-poll-sync.js';
 import { useSimulatedSyncProgress } from '../../lib/use-simulated-sync-progress.js';
+import TikTokQueueButton from './TikTokQueueButton.jsx';
 import TikTokPendingModal from './tiktok-confirm/TikTokPendingModal.jsx';
 import { SORT_OLDEST, SORT_NEWEST, resolveSubstitutionForConfirm } from './tiktok-confirm/helpers.js';
 import { TTC_COPY } from './tiktok-confirm/copy.js';
@@ -325,52 +326,10 @@ export default function TikTokConfirmPanel({ toast, onConfirmed }) {
   };
 
   const count = orders.length;
-  if (count === 0 && !loading) return null;
-
-  const countLabel = count > 99 ? '99+' : count;
-  const badgeAria = `${TTC_COPY.badgeLabel} ${count} รายการ`;
-  const mobileBtnSize = 40;
-  const mobileCountFont = Math.max(11, Math.round(mobileBtnSize * 0.35));
-
-  const badge = (
-    <>
-      <div className="ttc-pending-mobile lg:hidden">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={badgeAria}
-          title={TTC_COPY.badgeLabel}
-          className="ttc-pending-count-btn"
-          style={{ width: mobileBtnSize, height: mobileBtnSize }}
-        >
-          <span
-            className="ttc-pending-count-btn__num"
-            style={{ fontSize: mobileCountFont }}
-            aria-hidden="true"
-          >
-            {countLabel}
-          </span>
-        </button>
-      </div>
-      <div className="pending-bell hidden lg:block">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={badgeAria}
-          className="ttc-pending-badge font-display"
-        >
-          <span className="ttc-pending-badge__count">
-            <span className="ttc-pending-badge__count-num">{countLabel}</span>
-          </span>
-          <span className="ttc-pending-badge__label">{TTC_COPY.badgeLabelShort}</span>
-        </button>
-      </div>
-    </>
-  );
-
   return (
     <>
-      {badge}
+      <TikTokQueueButton kind="confirm" count={count} label={TTC_COPY.badgeLabelShort}
+        title={TTC_COPY.badgeLabel} onClick={() => setOpen(true)}/>
 
       {open && createPortal(
         <TikTokPendingModal

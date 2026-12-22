@@ -1,0 +1,89 @@
+/* POS header: TikTok "รอยืนยัน | รอตีกลับ" in one dark capsule with a mesh of
+   TikTok pink, teal and violet. Same look in both themes; no motion. */
+.ttq-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  height: 50px;
+  padding: 5px;
+  border-radius: 999px;
+  color: #fff;
+  background:
+    radial-gradient(60% 130% at 6% 0, #f0245f 0, transparent 70%),
+    radial-gradient(55% 140% at 60% 125%, #0ba5a5 0, transparent 68%),
+    radial-gradient(45% 120% at 100% 0, #5b2be0 0, transparent 70%),
+    #15101c;
+  box-shadow: 0 8px 20px -10px rgb(58 16 48 / 0.9);
+}
+:root[data-theme="dark"] .ttq-bar { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14); }
+
+.ttq-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 40px;
+}
+
+.ttq-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 8px 0 15px;
+  border-radius: 999px;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgb(255 255 255 / 0.16);
+  transition: background-color 0.15s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The tap area reaches the capsule's edge. */
+.ttq-btn::after { content: ''; position: absolute; inset: -5px -2px; }
+.ttq-btn:hover { background: rgb(255 255 255 / 0.25); }
+.ttq-btn:active { background: rgb(255 255 255 / 0.34); }
+.ttq-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+.ttq-btn__icon { display: inline-flex; }
+@media (min-width: 1024px) {
+  .ttq-btn__icon { display: none; }
+}
+
+.ttq-btn__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #fff;
+  color: #1a1020;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Nothing waiting: no pill, no chip, still readable and still opens. */
+.ttq-btn--idle { gap: 7px; padding: 0 15px 0 12px; font-weight: 500; background: transparent; color: rgb(255 255 255 / 0.88); }
+.ttq-btn--idle:hover { background: rgb(255 255 255 / 0.12); }
+.ttq-btn--idle .ttq-btn__count { min-width: 0; padding: 0; background: none; color: inherit; font-weight: 600; }
+
+@media (max-width: 1023px) {
+  .ttq-bar { height: 42px; padding: 4px; gap: 2px; }
+  .ttq-btn { height: 34px; min-width: 48px; gap: 6px; padding: 0 6px 0 9px; }
+  .ttq-btn::after { inset: -5px -1px; }
+  .ttq-btn--idle { padding: 0 10px; }
+  .ttq-btn__count { min-width: 22px; height: 22px; padding: 0 5px; font-size: 13px; }
+}
+
+/* Phones: no room for the page name beside the bar, and "ขา…" says nothing. */
+@media (max-width: 479px) {
+  .mobile-topbar:has(.ttq-bar) .mobile-topbar__title,
+  .mobile-topbar:has(.ttq-bar) :has(+ .mobile-topbar__title) { display: none; }
+}
