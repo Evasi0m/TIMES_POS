@@ -11180,8 +11180,7 @@ const StockMovementForm = React.forwardRef(function StockMovementForm({ kind, he
         if (!cancel) { addItem(barcodeHit[0]); setSearch(''); }
         return;
       }
-      const { data } = await fetchByName(() => sb.from('products').select('*'), q, 15);
-      const rows = rankByName(data, q, 15);
+      const { data: rows } = await fetchByName(() => sb.from('products').select('*'), q, 15);
       if (!cancel) setResults(rows);
     }, 200);
     return ()=>{ cancel=true; clearTimeout(t); };
