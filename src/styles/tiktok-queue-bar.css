@@ -1,0 +1,111 @@
+/* POS header: TikTok "รอยืนยัน | รอตีกลับ" in one bar on a mesh gradient.
+   Still colours, no glow or motion, so it stays below the pay button. */
+.ttq-bar {
+  --ttq-ink: #2b1420;
+  --ttq-line: rgb(255 255 255 / 0.75);
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  height: 46px;
+  border-radius: 14px;
+  overflow: hidden;
+  color: var(--ttq-ink);
+  border: 1px solid rgb(160 70 100 / 0.28);
+  background:
+    radial-gradient(at 4% 12%, #ffb3cb 0, transparent 46%),
+    radial-gradient(at 34% 105%, #a5ece8 0, transparent 48%),
+    radial-gradient(at 56% -10%, #dcc6ff 0, transparent 46%),
+    radial-gradient(at 100% 90%, #ffc27a 0, transparent 52%),
+    radial-gradient(at 84% 0%, #ffd9c2 0, transparent 44%),
+    #fff1ec;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 6px 16px -10px rgb(120 40 80 / 0.45);
+}
+
+.ttq-brand,
+.ttq-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ttq-btn {
+  color: inherit;
+  border-left: 1px solid var(--ttq-line);
+  transition: background-color 0.15s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.ttq-btn:hover { background: rgb(255 255 255 / 0.38); }
+.ttq-btn:active { background: rgb(255 255 255 / 0.58); }
+.ttq-btn:focus-visible {
+  outline: 3px solid var(--ttq-ink);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+.ttq-btn__icon { display: inline-flex; }
+@media (min-width: 1024px) {
+  .ttq-btn__icon { display: none; }
+}
+
+.ttq-btn__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 25px;
+  height: 25px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ttq-btn--confirm .ttq-btn__count {
+  background: radial-gradient(at 15% 10%, #e0245e 0, transparent 60%), radial-gradient(at 95% 95%, #0b7780 0, transparent 60%), #8d2a6b;
+}
+.ttq-btn--return .ttq-btn__count {
+  background: radial-gradient(at 15% 10%, #c2470f 0, transparent 60%), #9c2f1e;
+}
+
+/* Nothing waiting: the mesh fades back and the number loses its chip. */
+.ttq-btn--idle { background: rgb(255 253 249 / 0.62); font-weight: 500; color: rgb(43 20 32 / 0.72); }
+.ttq-btn.ttq-btn--idle .ttq-btn__count { background: none; color: inherit; min-width: 0; padding: 0 3px; }
+
+:root[data-theme="dark"] .ttq-bar {
+  --ttq-ink: #fff3ee;
+  --ttq-line: rgb(255 255 255 / 0.16);
+  border-color: rgb(255 200 215 / 0.24);
+  background:
+    radial-gradient(at 4% 12%, #7c1f49 0, transparent 48%),
+    radial-gradient(at 34% 105%, #0f5a5e 0, transparent 50%),
+    radial-gradient(at 56% -10%, #4a2f7d 0, transparent 48%),
+    radial-gradient(at 100% 90%, #7d4714 0, transparent 54%),
+    #2a1a20;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+}
+:root[data-theme="dark"] .ttq-btn:hover { background: rgb(255 255 255 / 0.1); }
+:root[data-theme="dark"] .ttq-btn--idle { background: rgb(20 15 14 / 0.5); color: rgb(255 243 238 / 0.75); }
+
+@media (max-width: 1023px) {
+  .ttq-bar { height: 40px; border-radius: 12px; }
+  .ttq-btn { padding: 0 8px; gap: 5px; min-width: 44px; justify-content: center; }
+  .ttq-btn:first-child { border-left: 0; }
+  .ttq-btn__count { min-width: 21px; height: 21px; padding: 0 5px; font-size: 13px; }
+}
+
+/* The TikTok bag is black: give it a light tile on the dark mesh. */
+:root[data-theme="dark"] .ttq-brand > :first-child,
+:root[data-theme="dark"] .ttq-btn--confirm .ttq-btn__icon {
+  background: rgb(255 255 255 / 0.92);
+  border-radius: 6px;
+  padding: 1px;
+}
+
+/* Phones: no room for the page name beside the bar, and "ขา…" says nothing. */
+@media (max-width: 479px) {
+  .mobile-topbar:has(.ttq-bar) .mobile-topbar__title,
+  .mobile-topbar:has(.ttq-bar) :has(+ .mobile-topbar__title) { display: none; }
+}
