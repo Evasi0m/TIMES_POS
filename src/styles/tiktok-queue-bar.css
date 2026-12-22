@@ -1,50 +1,54 @@
-/* POS header: TikTok "รอยืนยัน | รอตีกลับ" in one bar on a mesh gradient.
-   Still colours, no glow or motion, so it stays below the pay button. */
+/* POS header: TikTok "รอยืนยัน | รอตีกลับ" in one dark capsule with a mesh of
+   TikTok pink, teal and violet. Same look in both themes; no motion. */
 .ttq-bar {
-  --ttq-ink: #2b1420;
-  --ttq-line: rgb(255 255 255 / 0.75);
-  display: inline-flex;
-  align-items: stretch;
-  flex-shrink: 0;
-  height: 46px;
-  border-radius: 14px;
-  overflow: hidden;
-  color: var(--ttq-ink);
-  border: 1px solid rgb(160 70 100 / 0.28);
-  background:
-    radial-gradient(at 4% 12%, #ffb3cb 0, transparent 46%),
-    radial-gradient(at 34% 105%, #a5ece8 0, transparent 48%),
-    radial-gradient(at 56% -10%, #dcc6ff 0, transparent 46%),
-    radial-gradient(at 100% 90%, #ffc27a 0, transparent 52%),
-    radial-gradient(at 84% 0%, #ffd9c2 0, transparent 44%),
-    #fff1ec;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 6px 16px -10px rgb(120 40 80 / 0.45);
-}
-
-.ttq-brand,
-.ttq-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 14px;
+  flex-shrink: 0;
+  gap: 4px;
+  height: 50px;
+  padding: 5px;
+  border-radius: 999px;
+  color: #fff;
+  background:
+    radial-gradient(60% 130% at 6% 0, #f0245f 0, transparent 70%),
+    radial-gradient(55% 140% at 60% 125%, #0ba5a5 0, transparent 68%),
+    radial-gradient(45% 120% at 100% 0, #5b2be0 0, transparent 70%),
+    #15101c;
+  box-shadow: 0 8px 20px -10px rgb(58 16 48 / 0.9);
+}
+:root[data-theme="dark"] .ttq-bar { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14); }
+
+.ttq-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 40px;
+}
+
+.ttq-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 8px 0 15px;
+  border-radius: 999px;
+  color: inherit;
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
-}
-
-.ttq-btn {
-  color: inherit;
-  border-left: 1px solid var(--ttq-line);
+  background: rgb(255 255 255 / 0.16);
   transition: background-color 0.15s ease-out;
   -webkit-tap-highlight-color: transparent;
 }
-.ttq-btn:hover { background: rgb(255 255 255 / 0.38); }
-.ttq-btn:active { background: rgb(255 255 255 / 0.58); }
-.ttq-btn:focus-visible {
-  outline: 3px solid var(--ttq-ink);
-  outline-offset: -4px;
-  border-radius: 12px;
-}
+/* The tap area reaches the capsule's edge. */
+.ttq-btn::after { content: ''; position: absolute; inset: -5px -2px; }
+.ttq-btn:hover { background: rgb(255 255 255 / 0.25); }
+.ttq-btn:active { background: rgb(255 255 255 / 0.34); }
+.ttq-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
 .ttq-btn__icon { display: inline-flex; }
 @media (min-width: 1024px) {
   .ttq-btn__icon { display: none; }
@@ -53,55 +57,29 @@
 .ttq-btn__count {
   display: inline-grid;
   place-items: center;
-  min-width: 25px;
-  height: 25px;
+  min-width: 26px;
+  height: 26px;
   padding: 0 7px;
   border-radius: 999px;
-  color: #fff;
-  font-size: 14px;
+  background: #fff;
+  color: #1a1020;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.ttq-btn--confirm .ttq-btn__count {
-  background: radial-gradient(at 15% 10%, #e0245e 0, transparent 60%), radial-gradient(at 95% 95%, #0b7780 0, transparent 60%), #8d2a6b;
-}
-.ttq-btn--return .ttq-btn__count {
-  background: radial-gradient(at 15% 10%, #c2470f 0, transparent 60%), #9c2f1e;
-}
 
-/* Nothing waiting: the mesh fades back and the number loses its chip. */
-.ttq-btn--idle { background: rgb(255 253 249 / 0.62); font-weight: 500; color: rgb(43 20 32 / 0.72); }
-.ttq-btn.ttq-btn--idle .ttq-btn__count { background: none; color: inherit; min-width: 0; padding: 0 3px; }
-
-:root[data-theme="dark"] .ttq-bar {
-  --ttq-ink: #fff3ee;
-  --ttq-line: rgb(255 255 255 / 0.16);
-  border-color: rgb(255 200 215 / 0.24);
-  background:
-    radial-gradient(at 4% 12%, #7c1f49 0, transparent 48%),
-    radial-gradient(at 34% 105%, #0f5a5e 0, transparent 50%),
-    radial-gradient(at 56% -10%, #4a2f7d 0, transparent 48%),
-    radial-gradient(at 100% 90%, #7d4714 0, transparent 54%),
-    #2a1a20;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
-}
-:root[data-theme="dark"] .ttq-btn:hover { background: rgb(255 255 255 / 0.1); }
-:root[data-theme="dark"] .ttq-btn--idle { background: rgb(20 15 14 / 0.5); color: rgb(255 243 238 / 0.75); }
+/* Nothing waiting: no pill, no chip, still readable and still opens. */
+.ttq-btn--idle { gap: 7px; padding: 0 15px 0 12px; font-weight: 500; background: transparent; color: rgb(255 255 255 / 0.88); }
+.ttq-btn--idle:hover { background: rgb(255 255 255 / 0.12); }
+.ttq-btn--idle .ttq-btn__count { min-width: 0; padding: 0; background: none; color: inherit; font-weight: 600; }
 
 @media (max-width: 1023px) {
-  .ttq-bar { height: 40px; border-radius: 12px; }
-  .ttq-btn { padding: 0 8px; gap: 5px; min-width: 44px; justify-content: center; }
-  .ttq-btn:first-child { border-left: 0; }
-  .ttq-btn__count { min-width: 21px; height: 21px; padding: 0 5px; font-size: 13px; }
-}
-
-/* The TikTok bag is black: give it a light tile on the dark mesh. */
-:root[data-theme="dark"] .ttq-brand > :first-child,
-:root[data-theme="dark"] .ttq-btn--confirm .ttq-btn__icon {
-  background: rgb(255 255 255 / 0.92);
-  border-radius: 6px;
-  padding: 1px;
+  .ttq-bar { height: 42px; padding: 4px; gap: 2px; }
+  .ttq-btn { height: 34px; min-width: 48px; gap: 6px; padding: 0 6px 0 9px; }
+  .ttq-btn::after { inset: -5px -1px; }
+  .ttq-btn--idle { padding: 0 10px; }
+  .ttq-btn__count { min-width: 22px; height: 22px; padding: 0 5px; font-size: 13px; }
 }
 
 /* Phones: no room for the page name beside the bar, and "ขา…" says nothing. */
