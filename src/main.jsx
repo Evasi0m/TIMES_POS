@@ -135,7 +135,10 @@ import {
   invalidateProductCatalogCache,
   patchProductStockInCache,
 } from './lib/product-catalog-cache.js';
-import { searchProducts, needsBrowseCatalog } from './lib/product-search.js';
+import { searchProducts, searchPosProducts, findPosBarcode, needsBrowseCatalog } from './lib/product-search.js';
+import { applyNameSearch, rankByName, nameSearchFetchLimit } from './lib/name-search.js';
+import { refreshOfflineCatalog, searchOfflineCatalog, deductOfflineStock } from './lib/offline-catalog.js';
+import { loadPosDraft, savePosDraft, clearPosDraft, refreshCartLines } from './lib/pos-draft.js';
 import {
   getSalesHistoryBundle,
   getCachedSalesHistoryBundle,
@@ -5107,12 +5110,26 @@ function DisplayPricePanel({ line, onApply, onClear }) {
 }
 
 
-function POSView() {
+const POS_SHOW_PROFIT_KEY = 'times-pos.pos.showProfit';
+function POSView({ userId }) {
   const toast = useToast();
   const askConfirm = useConfirm();
   const { shop } = useShop();
   // View-only staff can browse the POS but not ring up a bill (pos.sell).
   const canSell = useCan('pos.sell');
+  // Profit is for people allowed to see cost, and stays hidden until they ask:
+  // customers stand next to this screen.
+  const canSeeCost = useCan('products.view_cost');
+  const [profitOn, setProfitOn] = useState(() => {
+    try { return localStorage.getItem(POS_SHOW_PROFIT_KEY) === '1'; } catch { return false; }
+  });
+  const showProfit = canSeeCost && profitOn;
+  const toggleProfit = () => setProfitOn((on) => {
+    try { localStorage.setItem(POS_SHOW_PROFIT_KEY, on ? '0' : '1'); } catch { /* private mode */ }
+    return !on;
+  });
+  // Unfinished bill from before the cashier left this page (or reloaded).
+  const [draft] = useState(() => loadPosDraft(userId));
   // Live formula config for the "คำนวณอัตโนมัติ" button (COD only).
   // Falls back to DEFAULT_PAYLATER_CONFIG when the shop hasn't customised
   // it. useMemo so the merged object is stable across renders and the
@@ -5124,9 +5141,11 @@ function POSView() {
   const [search, setSearch] = useState("");
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
-  const [cart, setCart] = useState([]);
-  const [channel, setChannel] = useState("store");
-  const [payment, setPayment] = useState("transfer");
+  // 'device' = results come from the offline copy, 'error' = could not search at all.
+  const [searchSource, setSearchSource] = useState('server');
+  const [cart, setCart] = useState(() => draft?.cart || []);
+  const [channel, setChannel] = useState(draft?.channel || "store");
+  const [payment, setPayment] = useState(draft?.payment || "transfer");
   // Hide paylater for channels that don't support it (store / facebook)
   // and snap an already-selected paylater back to transfer so submit
   // never carries an invalid combo.
@@ -5141,17 +5160,19 @@ function POSView() {
       setPayment('transfer');
     }
   }, [channel, payment]);
-  const [netPrice, setNetPrice] = useState("");
+  // What the cashier typed for "ราคาที่ลูกค้าจ่าย". null = not touched, so
+  // over-the-counter bills follow the full price (see netPriceValue below).
+  const [netPrice, setNetPrice] = useState(draft?.netPrice ?? null);
   // Money the shop actually receives from the platform (e-commerce only).
   // Empty string = not entered yet; gets fallback to grand_total in P&L.
-  const [netReceived, setNetReceived] = useState("");
+  const [netReceived, setNetReceived] = useState(draft?.netReceived || "");
   // Marketplace order number (Shopee/Lazada/Thaimart/TikTok manual) — used to
   // reconcile against the platform payout report and block double-keying.
-  const [platformOrderNo, setPlatformOrderNo] = useState("");
+  const [platformOrderNo, setPlatformOrderNo] = useState(draft?.platformOrderNo || "");
   // "ใส่ทีหลัง" — defer net_received. When on, the e-commerce sale is saved with
   // net_received_pending = true and net_received left empty (filled later via the
   // notification bell). Auto-cleared when the channel is no longer e-commerce.
-  const [deferNet, setDeferNet] = useState(false);
+  const [deferNet, setDeferNet] = useState(draft?.deferNet || false);
   useEffect(() => { if (!ECOMMERCE_CHANNELS.has(channel)) setDeferNet(false); }, [channel]);
   const [submitting, setSubmitting] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -5165,10 +5186,10 @@ function POSView() {
   // Expand state for the per-line "ราคาในบิล" override panel. Independent
   // of the discount panel — both can be open simultaneously.
   const [expandedDisp, setExpandedDisp] = useState({});
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(draft?.notes || "");
   const [showNotes, setShowNotes] = useState(false);
-  const [taxInvoice, setTaxInvoice] = useState(false);
-  const [buyer, setBuyer] = useState({ name: "", taxId: "", address: "", branch: "สำนักงานใหญ่" });
+  const [taxInvoice, setTaxInvoice] = useState(draft?.taxInvoice || false);
+  const [buyer, setBuyer] = useState(draft?.buyer || { name: "", taxId: "", address: "", branch: "สำนักงานใหญ่" });
   const [receiptOrderId, setReceiptOrderId] = useState(null); // shows ReceiptModal after sale
   const searchRef = useRef(null);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -5176,7 +5197,6 @@ function POSView() {
   const submitLockRef = useRef(false); // prevents double-submit even if React hasn't re-rendered yet
   const netPriceRef = useRef(null);
   const netReceivedRef = useRef(null);
-  const buyerNameRef = useRef(null);
   // Set to true when user attempts to submit while form invalid — drives
   // the field-error-glow on missing required fields. Auto-clears below.
   const [showErrors, setShowErrors] = useState(false);
@@ -5240,22 +5260,78 @@ function POSView() {
   useEffect(() => {
     if (!search.trim()) { setResults([]); return; }
     let cancelled = false;
+    let done = false;
     setSearching(true);
+    const q = search.trim();
+    // First answer wins, so the list never changes under the cashier's finger.
+    const finish = ({ barcodeHit, rows, source }) => {
+      if (cancelled || done) return;
+      done = true;
+      setSearching(false);
+      setSearchSource(source);
+      if (barcodeHit) { addToCart(barcodeHit); setSearch(''); return; }
+      setResults(rows);
+    };
+    const showDeviceCopy = async () => {
+      const local = await searchOfflineCatalog(q);
+      if (local) finish({ ...local, source: 'device' });
+      return !!local;
+    };
+    let slowTimer;
     const t = setTimeout(async () => {
-      const q = search.trim();
-      const { data: barcodeHit } = await sb.from('products').select('*').eq('barcode', q).limit(1);
-      let rows = [];
-      if (barcodeHit && barcodeHit.length) {
-        if (!cancelled) { addToCart(barcodeHit[0]); setSearch(''); setSearching(false); }
-        return;
-      }
-      const { data, error } = await sb.from('products').select('*, product_images(image_url,status,updated_at)').ilike('name', `%${q}%`).limit(20);
-      if (!error) rows = data || [];
-      rows.sort((a,b) => (Number(b.current_stock)||0) - (Number(a.current_stock)||0));
-      if (!cancelled) { setResults(rows); setSearching(false); }
+      slowTimer = setTimeout(showDeviceCopy, navigator.onLine === false ? 300 : 2500);
+      const { barcodeHit, rows, error } = await searchPosProducts(sb, q);
+      clearTimeout(slowTimer);
+      if (!error) finish({ barcodeHit, rows, source: 'server' });
+      else if (!(await showDeviceCopy())) finish({ barcodeHit: null, rows: [], source: 'error' });
     }, 200);
-    return () => { cancelled = true; clearTimeout(t); };
+    return () => { cancelled = true; clearTimeout(t); clearTimeout(slowTimer); };
   }, [search]);
+
+  // Keep the device copy of the product list fresh for the next outage.
+  useEffect(() => {
+    const refresh = () => { refreshOfflineCatalog(sb); };
+    const t = setTimeout(refresh, 4000);
+    window.addEventListener('focus', refresh);
+    return () => { clearTimeout(t); window.removeEventListener('focus', refresh); };
+  }, []);
+
+  // Save the unfinished bill on every change. While a sale is being sent the
+  // draft stays cleared (see submit), so coming back can't sell it twice.
+  const draftRef = useRef(null);
+  draftRef.current = {
+    cart, channel, payment, netPrice, netReceived, platformOrderNo, deferNet, notes, taxInvoice, buyer,
+  };
+  useEffect(() => {
+    if (!submitLockRef.current) savePosDraft(userId, draftRef.current);
+  }, [userId, cart, channel, payment, netPrice, netReceived, platformOrderNo, deferNet, notes, taxInvoice, buyer]);
+
+  // Prices and stock may have moved while the bill was parked.
+  useEffect(() => {
+    if (!draft) return undefined;
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await sb.from('products')
+        .select('id, retail_price, cost_price, current_stock')
+        .in('id', draft.cart.map((l) => l.product_id));
+      if (cancelled || error) return;
+      const { priceChanged, shortStock } = refreshCartLines(draft.cart, data);
+      setCart((c) => refreshCartLines(c, data).cart);
+      if (priceChanged.length) toast.push(`ราคาป้ายเปลี่ยน: ${priceChanged.join(', ')} — ปรับในตะกร้าให้แล้ว`, 'info');
+      if (shortStock.length) toast.push(`สต็อกไม่พอ: ${shortStock.join(', ')} — ตรวจก่อนชำระเงิน`, 'error');
+    })();
+    return () => { cancelled = true; };
+  }, [draft, toast]);
+
+  // Show the line just added; the list scrolls inside the cart panel.
+  const cartListRef = useRef(null);
+  const lineCountRef = useRef(cart.length);
+  useEffect(() => {
+    if (cart.length > lineCountRef.current) {
+      cartListRef.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    }
+    lineCountRef.current = cart.length;
+  }, [cart.length]);
 
   const addToCart = (p) => {
     const stock = Number(p.current_stock) || 0;
@@ -5293,9 +5369,9 @@ function POSView() {
   // the user reopens the modal) are handled inside the modal via lockedRef.
   const handleCameraScan = async (code) => {
     try {
-      const { data } = await sb.from('products').select('*').eq('barcode', code).limit(1);
-      if (data && data.length) {
-        addToCart(data[0]);
+      const hit = await findPosBarcode(sb, code);
+      if (hit) {
+        addToCart(hit);
         setScannerOpen(false);
         return true;
       }
@@ -5380,7 +5456,23 @@ function POSView() {
   // platform CAN remit more than the customer paid (seller-side promo
   // subsidies on TikTok/Shopee) but never above the printed sticker price.
   const retailTotal = useMemo(()=> cart.reduce((s,l)=> s + (Number(l.unit_price)||0) * (Number(l.quantity)||0), 0), [cart]);
-  const netPriceNum = netPrice === "" || netPrice == null ? null : Math.max(0, Math.min(Number(netPrice)||0, subtotal));
+  // Over the counter the price starts at full price. Marketplace bills must be
+  // typed: the buyer usually paid less than the sticker, and nobody at the
+  // counter would notice a wrong amount going into the tax records.
+  const autoFullPrice = !ECOMMERCE_CHANNELS.has(channel);
+  const netPriceValue = netPrice ?? (autoFullPrice && subtotal > 0 ? String(roundMoney(subtotal)) : "");
+  const netPriceNum = netPriceValue === "" ? null : Math.max(0, Math.min(Number(netPriceValue)||0, subtotal));
+  // A typed price belongs to the cart it was typed for.
+  const pricedSubtotalRef = useRef(subtotal);
+  useEffect(() => {
+    if (pricedSubtotalRef.current === subtotal) return;
+    pricedSubtotalRef.current = subtotal;
+    if (netPrice === null || !cart.length) return;
+    setNetPrice(null);
+    toast.push(autoFullPrice
+      ? 'ยอดในตะกร้าเปลี่ยน — ราคาที่ลูกค้าจ่ายกลับเป็นราคาเต็ม'
+      : 'ยอดในตะกร้าเปลี่ยน — ใส่ราคาที่ลูกค้าจ่ายใหม่', 'info');
+  }, [subtotal, netPrice, cart.length, autoFullPrice, toast]);
   const grand = netPriceNum == null ? subtotal : netPriceNum;
   // Phase 4.3: animate the displayed grand from previous value → new value over 250ms
   // so jumps from ฿0 → ฿X,XXX feel intentional rather than abrupt.
@@ -5455,11 +5547,11 @@ function POSView() {
 
   // Form validity — drives the submit button disabled state and the
   // submit() guard. Centralised so both stay in sync.
-  const netPriceFilled = netPrice !== "" && Number(netPrice) > 0;
+  const netPriceFilled = netPriceValue !== "" && Number(netPriceValue) > 0;
   const netReceivedOk  = deferNet
     || !requiresNetReceived(channel, payment)
     || (netReceived !== "" && Number(netReceived) > 0);
-  const buyerNameOk    = !taxInvoice || !!buyer.name.trim();
+  const buyerNameOk    = !taxInvoice || fullBuyerValid(buyer);
   const canSubmit = canSell && !submitting && cart.length > 0 && netPriceFilled && netReceivedOk && buyerNameOk;
 
   // Per-field error flags — only show after the user attempted to submit.
@@ -5475,15 +5567,15 @@ function POSView() {
     if (cart.length === 0)  m.push('เพิ่มสินค้า');
     if (!netPriceFilled)    m.push('ราคาที่ลูกค้าจ่าย');
     if (!netReceivedOk)     m.push('เงินที่ร้านได้รับ');
-    if (!buyerNameOk)       m.push('ชื่อผู้ซื้อ (ใบกำกับ)');
+    if (!buyerNameOk)       m.push('ข้อมูลใบกำกับภาษี');
     return m;
   }, [cart.length, netPriceFilled, netReceivedOk, buyerNameOk]);
 
   // Clear the error glow as soon as the form becomes valid again.
   useEffect(() => { if (canSubmit && showErrors) setShowErrors(false); }, [canSubmit, showErrors]);
 
-  // Called when user clicks the submit button while it's disabled
-  // (the wrapping div catches the click). Highlights missing fields
+  // Called when the pay button is pressed with something still missing.
+  // Highlights missing fields
   // and scrolls the first one into view so they know what's wrong.
   const flagMissing = () => {
     setShowErrors(true);
@@ -5496,16 +5588,13 @@ function POSView() {
     setShaking(false);
     requestAnimationFrame(() => setShaking(true));
     setTimeout(() => setShaking(false), 320);
-    const first = !netPriceFilled ? netPriceRef.current
-                : !netReceivedOk  ? netReceivedRef.current
-                : !buyerNameOk    ? buyerNameRef.current
-                : null;
-    // Defer the scroll one frame so the bill panel's expand animation has
-    // mounted the input into the DOM before we try to focus it.
-    requestAnimationFrame(() => {
+    if (netPriceFilled && netReceivedOk && !buyerNameOk) { setTaxInvoiceModalOpen(true); return; }
+    // Read the refs only after the mobile bill panel has mounted its inputs.
+    setTimeout(() => {
+      const first = !netPriceFilled ? netPriceRef.current : netReceivedRef.current;
       first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       first?.focus?.({ preventScroll: true });
-    });
+    }, 60);
   };
 
   const submit = async ({ skipTikTokOverlapGuard = false } = {}) => {
@@ -5520,6 +5609,8 @@ function POSView() {
     }
     submitLockRef.current = true;
     setSubmitting(true);
+    clearPosDraft();
+    let saved = false;
     try {
       if (!skipTikTokOverlapGuard && channel === 'tiktok' && cart.some(l => l.product_id)) {
         const { data: pending, error: pendingErr } = await sb.rpc('get_pending_tiktok_orders', { p_limit: 100 });
@@ -5601,7 +5692,11 @@ function POSView() {
       // Atomic: header + items + adjust_stock all in one Postgres transaction.
       // See supabase-migrations/001_create_sale_order_with_items.sql.
       if (headerPayload.platform_order_no) {
-        const dup = await findDuplicatePlatformOrder(sb, channel, headerPayload.platform_order_no);
+        // Offline this lookup retries for several seconds; the DB index is the backstop.
+        const dup = await Promise.race([
+          findDuplicatePlatformOrder(sb, channel, headerPayload.platform_order_no),
+          new Promise((resolve) => { setTimeout(resolve, 4000, null); }),
+        ]);
         if (dup) {
           toast.push(`เลขคำสั่งซื้อ ${headerPayload.platform_order_no} ถูกบันทึกแล้วในบิล #${dup.id} — ห้ามคีย์ซ้ำ`, 'error');
           return;
@@ -5632,14 +5727,20 @@ function POSView() {
         }).catch((e) => logMirrorBackgroundError('checkout-sale', e));
       }
 
-      setCart([]); setNetPrice(""); setNetReceived(""); setDeferNet(false); setPlatformOrderNo("");
+      saved = true;
+      deductOfflineStock(itemsPayload).catch(() => {});
+      setCart([]); setNetPrice(null); setNetReceived(""); setDeferNet(false); setPlatformOrderNo("");
       setChannel("store"); setPayment("transfer"); setCartOpen(false);
       setNotes(""); setShowNotes(false);
       setTiktokOverlap(null);
       setTaxInvoice(false); setBuyer({ name: "", taxId: "", address: "", branch: "สำนักงานใหญ่" });
     } catch (err) {
       toast.push("บันทึกไม่สำเร็จ: " + mapError(err, { context: 'save_bill' }), 'error');
-    } finally { setSubmitting(false); submitLockRef.current = false; }
+    } finally {
+      // Not sold: keep the bill, unless a newer one was started meanwhile.
+      if (!saved && !loadPosDraft(userId)) savePosDraft(userId, draftRef.current);
+      setSubmitting(false); submitLockRef.current = false;
+    }
   };
 
   const confirmTikTokOverlapProceed = () => {
@@ -5708,7 +5809,18 @@ function POSView() {
         </div>
       )}
       {search && searching && <div className="p-6 text-muted text-sm flex-shrink-0">กำลังค้นหา...</div>}
-      {search && !searching && results.length===0 && (
+      {search && !searching && searchSource === 'device' && (
+        <div className="px-5 py-2 text-sm bg-warning/15 text-ink flex-shrink-0">
+          เน็ตช้าหรือหลุด — ใช้รายการสินค้าในเครื่อง จำนวนคงเหลืออาจไม่ล่าสุด
+        </div>
+      )}
+      {search && !searching && searchSource === 'error' && (
+        <div className="p-6 flex-shrink-0">
+          <div className="text-ink font-medium mb-1">ค้นหาไม่ได้ — เชื่อมต่อเซิร์ฟเวอร์ไม่ได้</div>
+          <div className="text-muted text-sm">ตรวจอินเทอร์เน็ตแล้วพิมพ์ค้นหาใหม่</div>
+        </div>
+      )}
+      {search && !searching && searchSource !== 'error' && results.length===0 && (
         <div className="p-6 flex-shrink-0">
           <div className="text-ink font-medium mb-1">ไม่พบสินค้า “{search}”</div>
           <div className="text-muted text-sm">ลองยิงบาร์โค้ด หรือพิมพ์ชื่อรุ่นสั้นๆ — ถ้ายังไม่มี จะต้องเพิ่มสินค้าใหม่ในเมนู <span className="font-medium text-ink">สินค้า</span> ก่อน</div>
@@ -5752,9 +5864,30 @@ function POSView() {
     </div>
   );
 
-  const CartContent = (close) => (
+  // One pay button for both layouts. It stays pressable while something is
+  // missing: it says what, and takes the cashier to that field.
+  const missingLabel = !netPriceFilled ? 'ใส่ราคาที่ลูกค้าจ่าย'
+    : !netReceivedOk ? 'ใส่เงินที่ร้านได้รับ'
+    : !buyerNameOk ? 'กรอกข้อมูลใบกำกับภาษี'
+    : null;
+  const PayButton = (
+    <button
+      type="button"
+      className={"btn-primary w-full !py-3 !text-base" + (!canSell || missingLabel ? " pay-blocked" : "")}
+      disabled={!canSell || submitting}
+      onClick={() => (canSubmit ? submit() : flagMissing())}
+    >
+      {!canSell ? 'ไม่มีสิทธิ์ขาย (ดูอย่างเดียว)'
+        : submitting ? 'กำลังบันทึก...'
+        : missingLabel || `ชำระเงิน ${fmtTHB(grand)}`}
+    </button>
+  );
+
+  const CartContent = () => (
     <>
-      <div className={"overflow-y-auto " + (cart.length ? "flex-1 p-3" : "flex-1 flex flex-col items-center justify-center px-5 py-3")}>
+      {/* Items and bill details scroll together; total + pay stay pinned below. */}
+      <div className={"overflow-y-auto min-h-0 " + (cart.length ? "flex-1" : "flex-1 flex flex-col items-center justify-center px-5 py-3")}>
+      <div ref={cartListRef} className={cart.length ? "p-3" : ""}>
         {!cart.length && (
           <div className="text-center">
             <div className="inline-flex w-12 h-12 items-center justify-center rounded-full bg-surface-strong/55 ring-1 ring-hairline text-muted-soft mb-2.5 shadow-sm">
@@ -5859,7 +5992,7 @@ function POSView() {
                 <div className="flex flex-col items-end justify-between gap-1.5 flex-shrink-0">
                   <div className="font-medium text-sm tabular-nums">{fmtTHB(lineNet(l))}</div>
                   {(() => {
-                    const lp = lineProfit(l);
+                    const lp = showProfit ? lineProfit(l) : null;
                     if (lp == null) return null;
                     const lineRev = lineNet(l) * (profitRatio || 0);
                     const pct = lineRev > 0 ? (lp / lineRev) * 100 : 0;
@@ -5898,18 +6031,8 @@ function POSView() {
         })}
       </div>
 
-      <div className={"p-4 lg:p-5 border-t hairline bg-surface-cream-strong flex-shrink-0 " + (shaking ? "shake-error" : "")}>
-      {/* Empty-cart footer: just a disabled "ชำระเงิน" button so the
-          collapsed card still has a clear next-step affordance without
-          the noise of the full bill form. Skip the entire bill content
-          below to avoid rendering ~150 lines of inputs the cashier can't
-          interact with yet. */}
-      {!cart.length ? (
-        <button type="button" disabled className="btn-primary w-full !py-3 !text-base opacity-60 cursor-not-allowed">
-          เพิ่มสินค้าก่อนชำระเงิน
-        </button>
-      ) : (
-      <>
+      {cart.length > 0 && (
+      <div className={"p-4 border-t hairline bg-surface-cream-strong " + (shaking ? "shake-error" : "")}>
         {/* Section: ข้อมูลบิล — promoted to premium Tiffany-blue gradient
             (same metallic 4-stop recipe as the gold ราคา card, just
             shifted into the iconic Tiffany teal hue family). Dark teal
@@ -5967,7 +6090,7 @@ function POSView() {
               inputMode="decimal"
               className="input !h-10 !rounded-xl !py-2 !text-sm"
               placeholder={subtotal>0 ? fmtTHB(subtotal) : "ราคาที่ลูกค้าจ่ายจริง"}
-              value={netPrice}
+              value={netPriceValue}
               onChange={e=>setNetPrice(e.target.value)}
             />
           </div>
@@ -5985,9 +6108,9 @@ function POSView() {
                 { label: 'ลด 50',  value: Math.max(0, subtotal - 50) },
                 { label: 'ลด 100', value: Math.max(0, subtotal - 100) },
               ].filter(c => c.value > 0).map(c => {
-                const active = netPrice !== '' && Number(netPrice) === c.value;
+                const active = netPriceValue !== '' && Number(netPriceValue) === c.value;
                 return (
-                  <button key={c.label} type="button" onClick={()=>setNetPrice(String(c.value))}
+                  <button key={c.label} type="button" onClick={()=>setNetPrice(c.label === 'เต็ม' && autoFullPrice ? null : String(c.value))}
                     className={"px-2.5 py-1.5 rounded-md text-xs font-medium border transition tabular-nums " + (
                       active
                         ? "bg-ink text-canvas border-ink shadow-sm"
@@ -6126,7 +6249,13 @@ function POSView() {
           <div className="flex justify-between text-xs text-muted-soft mb-2"><span>VAT 7%</span><span className="tabular-nums">{fmtTHB(vatBreakdown(grand).vat)}</span></div>
           {/* Cashier-only profit row — never printed/saved; just live
               feedback so the user can decide whether to discount further. */}
-          {(() => {
+          {canSeeCost && (
+            <button type="button" onClick={toggleProfit} aria-pressed={showProfit}
+              className="text-xs text-muted underline underline-offset-2 hover:text-ink py-1 mb-1">
+              {showProfit ? 'ซ่อนกำไร' : 'แสดงกำไร'}
+            </button>
+          )}
+          {showProfit && (() => {
             if (totalProfit == null) {
               // E-commerce w/o net_received → tell the cashier why it's blank
               if (isEcom && cart.length > 0) {
@@ -6166,15 +6295,26 @@ function POSView() {
               </div>
             );
           })()}
-          <div className="flex justify-between font-display text-3xl mb-3"><span>รวม</span><span className="tabular-nums">{fmtTHB(grandTween)}</span></div>
+        </div>
+      </div>
+      )}
+      </div>
 
-          {/* Wrapper catches clicks while the inner button is disabled,
-              so we can flag missing fields and scroll the user to them. */}
-          <div onClick={!canSubmit ? flagMissing : undefined}>
-            <button className="btn-primary w-full !py-3 !text-base" disabled={!canSubmit} onClick={submit}>
-              {!canSell ? 'ไม่มีสิทธิ์ขาย (ดูอย่างเดียว)' : submitting? 'กำลังบันทึก...' : `ชำระเงิน ${fmtTHB(grand)}`}
-            </button>
-          </div>
+      <div className="p-4 border-t hairline bg-surface-cream-strong flex-shrink-0">
+      {/* Empty-cart footer: just a disabled "ชำระเงิน" button so the
+          collapsed card still has a clear next-step affordance without
+          the noise of the full bill form. Skip the entire bill content
+          below to avoid rendering ~150 lines of inputs the cashier can't
+          interact with yet. */}
+      {!cart.length ? (
+        <button type="button" disabled className="btn-primary w-full !py-3 !text-base opacity-60 cursor-not-allowed">
+          เพิ่มสินค้าก่อนชำระเงิน
+        </button>
+      ) : (
+      <>
+          <div className="flex justify-between font-display text-3xl mb-2"><span>รวม</span><span className="tabular-nums">{fmtTHB(grandTween)}</span></div>
+
+          {PayButton}
           {/* Missing-field chips — only after a failed submit attempt, so we
               don't nag the user before they're done filling things in. */}
           {showErrors && missingList.length > 0 && (
@@ -6191,7 +6331,6 @@ function POSView() {
               </div>
             </div>
           )}
-        </div>
       </>
       )}
       </div>
@@ -6227,6 +6366,7 @@ function POSView() {
           the live cart-count glow badge into the header's `right` slot
           without lifting cart state up. App skips the global header for
           'pos' view; mobile uses MobileTopBar instead. */}
+      <div className="pos-desktop-shell hidden lg:flex flex-col">
       <PageHeader
         title="ขายสินค้า"
         subtitle="POS"
@@ -6234,12 +6374,12 @@ function POSView() {
         farRight={<PendingNetBell toast={toast.push} size={50}/>}
       />
       {/* DESKTOP LAYOUT */}
-      <div className="hidden lg:grid grid-cols-12 gap-6 px-10 py-8 h-[calc(100vh-180px)]">
-        <div className="col-span-7 flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-12 grid-rows-[minmax(0,1fr)] gap-6 px-10 py-5">
+        <div className="col-span-7 min-h-0 flex flex-col overflow-hidden">
           <div className="card-canvas p-3 mb-4 flex-shrink-0">{SearchInput}</div>
           <div className="flex-1 flex flex-col min-h-0">{ResultsList}</div>
         </div>
-        <div className="col-span-5 flex flex-col">
+        <div className="col-span-5 min-h-0 flex flex-col">
           {/* Cart card collapses to a compact header+placeholder card when
               empty so the right column doesn't feel like a vast empty
               canvas; expands to full column height the moment the first
@@ -6249,7 +6389,7 @@ function POSView() {
               `overflow-hidden` is essential — without it the bill panel
               would spill out during the collapse keyframes. */}
           <div className={"card-cream flex flex-col overflow-hidden transition-[height] duration-[450ms] ease-[cubic-bezier(0.4,0,0.2,1)] " + (cart.length ? "h-full" : "h-[19rem]")}>
-            <div className="p-5 border-b hairline flex items-center justify-between flex-shrink-0">
+            <div className="px-5 py-3 border-b hairline flex items-center justify-between flex-shrink-0">
               <div>
                 <div className="font-display text-2xl">ตะกร้า</div>
                 <div className="text-xs text-muted mt-0.5">{cart.length} รายการ · {totalQty} ชิ้น</div>
@@ -6259,6 +6399,7 @@ function POSView() {
             {CartContent()}
           </div>
         </div>
+      </div>
       </div>
 
       {/* MOBILE LAYOUT */}
@@ -6425,7 +6566,7 @@ function POSView() {
             </div>
 
             {/* (3) Collapsible bill section */}
-            <div className={"cart-bill-section " + (shaking ? "shake-error" : "")}>
+            <div className={"cart-bill-section " + (billExpanded ? "cart-bill-section--open " : "") + (shaking ? "shake-error" : "")}>
               {!billExpanded ? (
                 <button type="button" onClick={()=>setBillExpanded(true)} className="cart-bill-collapsed" aria-expanded="false">
                   <div className="cart-bill-collapsed-summary">
@@ -6433,7 +6574,7 @@ function POSView() {
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
                       <ChannelBadge channel={channel} iconOnly size={16} />
                       <PaymentMethodIcon method={payment} size={24} />
-                      {netPriceFilled && <span className="text-xs text-muted-soft tabular-nums">รับ {fmtTHB(Number(netPrice))}</span>}
+                      {netPriceFilled && <span className="text-xs text-muted-soft tabular-nums">รับ {fmtTHB(Number(netPriceValue))}</span>}
                       {taxInvoice && <Icon name="receipt" size={14} className="text-primary" title="ใบกำกับภาษี" />}
                       {notes && <Icon name="edit" size={14} className="text-muted-soft" title="มีหมายเหตุ" />}
                     </div>
@@ -6483,7 +6624,7 @@ function POSView() {
                         inputMode="decimal"
                         className="input !h-10 !rounded-xl !py-2 !text-sm"
                         placeholder={subtotal>0 ? fmtTHB(subtotal) : "ราคาที่ลูกค้าจ่ายจริง"}
-                        value={netPrice}
+                        value={netPriceValue}
                         onChange={e=>setNetPrice(e.target.value)}
                       />
                     </div>
@@ -6497,9 +6638,9 @@ function POSView() {
                           { label: 'ลด 50',  value: Math.max(0, subtotal - 50) },
                           { label: 'ลด 100', value: Math.max(0, subtotal - 100) },
                         ].filter(c => c.value > 0).map(c => {
-                          const active = netPrice !== '' && Number(netPrice) === c.value;
+                          const active = netPriceValue !== '' && Number(netPriceValue) === c.value;
                           return (
-                            <button key={c.label} type="button" onClick={()=>setNetPrice(String(c.value))}
+                            <button key={c.label} type="button" onClick={()=>setNetPrice(c.label === 'เต็ม' && autoFullPrice ? null : String(c.value))}
                               className={"px-2.5 py-1.5 rounded-md text-xs font-medium border transition tabular-nums " + (
                                 active
                                   ? "bg-primary text-on-primary border-primary shadow-sm"
@@ -6642,11 +6783,7 @@ function POSView() {
                 <span className="text-sm text-muted">รวมทั้งสิ้น</span>
                 <span className="font-display text-2xl tabular-nums">{fmtTHB(grandTween)}</span>
               </div>
-              <div onClick={!canSubmit ? flagMissing : undefined}>
-                <button className="btn-primary w-full !py-3 !text-base" disabled={!canSubmit} onClick={submit}>
-                  {!canSell ? 'ไม่มีสิทธิ์ขาย (ดูอย่างเดียว)' : submitting? 'กำลังบันทึก...' : `ชำระเงิน ${fmtTHB(grand)}`}
-                </button>
-              </div>
+              {PayButton}
               {/* Mobile mirror of the desktop missing-field chip list — same data,
                   rendered under the sticky checkout so 50+ users see exactly
                   what they still need to fill in. */}
@@ -6798,6 +6935,7 @@ function ProductsView() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [exportAuthOpen, setExportAuthOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [bigSellerOpen, setBigSellerOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [exportScope, setExportScope] = useState('all');
@@ -7215,6 +7353,15 @@ function ProductsView() {
     ? 'ทั้งหมด'
     : (BRAND_RULES.find((b) => b.id === filter.brand)?.label || filter.brand);
 
+  // Phone/tablet: these live behind one "เครื่องมือ" button. Side by side they
+  // were wider than the screen and pushed the bottom menu out of view.
+  const toolActions = [
+    canExport && { label: 'Export สต็อกเป็น CSV', icon: 'csv-export', run: openExport },
+    canBigSeller && { label: 'Export ไป BigSeller', icon: 'download', run: () => setBigSellerOpen(true) },
+    canBigSeller && { label: 'รวมสินค้าซ้ำ', icon: 'link', run: () => setMergeOpen(true) },
+    canBulkAdjust && { label: 'ปรับสต็อกกลุ่ม', icon: 'bulk-adjust', run: () => setBulkAdjustOpen(true) },
+  ].filter(Boolean);
+
   const openBrandPicker = () => {
     ensureBrowseCatalog();
     setBrandPickerOpen(true);
@@ -7269,6 +7416,17 @@ function ProductsView() {
               </span>
             )}
           </button>
+          {toolActions.length > 0 && (
+            <button
+              type="button"
+              className="products-toolbar__icon-btn btn-secondary icon-btn-44 !p-0 !w-11 !h-11 lg:hidden"
+              onClick={() => setToolsOpen(true)}
+              aria-label="เครื่องมือเพิ่มเติม"
+              aria-haspopup="dialog"
+            >
+              <Icon name="menu" size={20}/>
+            </button>
+          )}
         </div>
         <div className="products-toolbar__line products-toolbar__line--controls">
           <select
@@ -7294,7 +7452,6 @@ function ProductsView() {
             <span className="truncate max-w-[5rem]">{brandFilterLabel}</span>
             <Icon name="chevron-d" size={12} className="shrink-0 opacity-70"/>
           </button>
-          <span className="products-toolbar__line-spacer" aria-hidden="true"/>
           <KindTabs
             className="products-view-tabs"
             ariaLabel="รูปแบบการแสดงผลสินค้า"
@@ -7306,6 +7463,7 @@ function ProductsView() {
               { k: 'list', label: 'รายการ', shortLabel: 'รายการ', icon: 'layout-list' },
             ]}
           />
+          <div className="hidden lg:contents">
           {canExport && (
           <button
             type="button"
@@ -7350,8 +7508,20 @@ function ProductsView() {
               <span className="hidden sm:inline">ปรับสต็อกกลุ่ม</span>
             </button>
           )}
+          </div>
         </div>
       </div>
+
+      <BottomSheet open={toolsOpen} onClose={() => setToolsOpen(false)} title="เครื่องมือ">
+        <div className="p-3 grid gap-2">
+          {toolActions.map((a) => (
+            <button key={a.label} type="button" className="btn-secondary w-full !justify-start gap-3 !h-12"
+              onClick={() => { setToolsOpen(false); a.run(); }}>
+              <Icon name={a.icon} size={18}/> {a.label}
+            </button>
+          ))}
+        </div>
+      </BottomSheet>
 
       {/* Brand chips — desktop only; mobile uses picker button */}
       <div className="hidden lg:flex gap-1.5 mb-2 flex-shrink-0 overflow-x-auto pb-1 scrollbar-thin">
@@ -10977,8 +11147,8 @@ const StockMovementForm = React.forwardRef(function StockMovementForm({ kind, he
         if (!cancel) { addItem(barcodeHit[0]); setSearch(''); }
         return;
       }
-      const { data } = await sb.from('products').select('*').ilike('name', `%${q}%`).limit(15);
-      const rows = data || [];
+      const { data } = await applyNameSearch(sb.from('products').select('*'), q).limit(nameSearchFetchLimit(15));
+      const rows = rankByName(data, q, 15);
       if (!cancel) setResults(rows);
     }, 200);
     return ()=>{ cancel=true; clearTimeout(t); };
@@ -15541,6 +15711,11 @@ function OfflineBanner() {
     return () => { offOnline?.(); offQueue?.(); offDrain?.(); };
   }, []);
 
+  // POS fills the screen exactly, so it has to know how much this bar takes.
+  const barRef = useCallback((el) => {
+    document.documentElement.style.setProperty('--offline-banner-h', `${el?.offsetHeight || 0}px`);
+  }, []);
+
   const handleRetry = async () => {
     setRetrying(true);
     try { await window._tryDrain?.(); } finally { setRetrying(false); }
@@ -15558,6 +15733,7 @@ function OfflineBanner() {
 
   return (
     <div
+      ref={barRef}
       role="status"
       aria-live="polite"
       className={"sticky top-0 z-[80] w-full text-sm font-medium px-4 py-2 flex items-center justify-center gap-3 flex-wrap " + cls}
@@ -15934,7 +16110,7 @@ function App() {
               {view !== 'products' && (
                 <div key={view} className="view-fade">
                   {/* Each page needs its view.* permission (DB enforces the actions). */}
-                  {view==='pos' && canPerm(perms, 'view.pos') && <POSView />}
+                  {view==='pos' && canPerm(perms, 'view.pos') && <POSView userId={session.user?.id} />}
                   {view==='customer-price' && canPerm(perms, 'view.customer_price') && <CustomerPriceViewHost />}
                   {view==='sales' && canPerm(perms, 'view.sales') && <SalesView onGoPOS={()=>setView('pos')} />}
                   {view==='receive' && canPerm(perms, 'view.receive') && <ReceiveView />}

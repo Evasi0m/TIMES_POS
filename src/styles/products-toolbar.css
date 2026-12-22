@@ -21,11 +21,6 @@
   flex-wrap: nowrap;
 }
 
-.products-toolbar__line-spacer {
-  flex: 1;
-  min-width: 0;
-}
-
 /* Search field */
 .products-search-wrap {
   position: relative;
@@ -151,10 +146,6 @@
   .products-toolbar__line--controls {
     flex-shrink: 0;
     flex-wrap: nowrap;
-  }
-
-  .products-toolbar__line-spacer {
-    display: none;
   }
 
   .products-toolbar__sort {

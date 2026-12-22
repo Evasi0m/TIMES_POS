@@ -6686,3 +6686,20 @@
   background: #ECEAE6 !important; color: #8E8A83 !important; box-shadow: none !important; opacity: 1 !important;
 }
 :root:not([data-theme='dark']) .ttc-cf .ttc-net-card { background: var(--cf-side) !important; border: 1px solid var(--cf-line) !important; box-shadow: none !important; }
+
+/* ── POS round 1 ─────────────────────────────────────────── */
+/* Header + cart fill the screen exactly so total + pay are always visible. */
+.pos-desktop-shell {
+  height: calc(100vh - var(--offline-banner-h, 0px));
+  min-height: 32rem;
+}
+/* Pay button while something is missing: pressable, but clearly not "pay".
+   The class is repeated to outrank the themed .btn-primary rules. */
+:root .btn-primary.pay-blocked.pay-blocked.pay-blocked {
+  background: rgb(var(--c-surface-strong)) !important;
+  border-color: rgb(var(--c-ink) / 0.35) !important;
+  color: rgb(var(--c-ink)) !important;
+  box-shadow: none !important;
+  animation: none;
+}
+.btn-primary.pay-blocked::before { display: none; }
