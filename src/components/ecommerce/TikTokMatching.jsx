@@ -1,6 +1,6 @@
 // TikTok product matching — link unmatched line items to POS products.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { applyNameSearch, nameSearchFetchLimit, rankByName } from '../../lib/name-search.js';
+import { fetchByName } from '../../lib/name-search.js';
 import { sb } from '../../lib/supabase-client.js';
 import { getProductCatalog } from '../../lib/product-catalog-cache.js';
 import { mapError } from '../../lib/error-map.js';
@@ -36,10 +36,10 @@ function ProductPicker({ onPick, disabled }) {
       // exact barcode first, then name contains
       const { data: byCode } = await sb.from('products')
         .select('id, name, barcode').eq('barcode', term.trim()).limit(5);
-      const { data: byName } = await applyNameSearch(
-        sb.from('products').select('id, name, barcode'), term,
-      ).limit(nameSearchFetchLimit(20));
-      const merged = [...(byCode || []), ...rankByName(byName, term, 20)];
+      const { data: byName } = await fetchByName(
+        () => sb.from('products').select('id, name, barcode, current_stock'), term, 20,
+      );
+      const merged = [...(byCode || []), ...byName];
       const seen = new Set();
       setResults(merged.filter(p => !seen.has(p.id) && seen.add(p.id)));
     } finally {

@@ -136,7 +136,7 @@ import {
   patchProductStockInCache,
 } from './lib/product-catalog-cache.js';
 import { searchProducts, searchPosProducts, findPosBarcode, needsBrowseCatalog } from './lib/product-search.js';
-import { applyNameSearch, rankByName, nameSearchFetchLimit } from './lib/name-search.js';
+import { fetchByName } from './lib/name-search.js';
 import { refreshOfflineCatalog, searchOfflineCatalog, deductOfflineStock } from './lib/offline-catalog.js';
 import { loadPosDraft, savePosDraft, clearPosDraft, refreshCartLines } from './lib/pos-draft.js';
 import {
@@ -11180,8 +11180,7 @@ const StockMovementForm = React.forwardRef(function StockMovementForm({ kind, he
         if (!cancel) { addItem(barcodeHit[0]); setSearch(''); }
         return;
       }
-      const { data } = await applyNameSearch(sb.from('products').select('*'), q).limit(nameSearchFetchLimit(15));
-      const rows = rankByName(data, q, 15);
+      const { data: rows } = await fetchByName(() => sb.from('products').select('*'), q, 15);
       if (!cancel) setResults(rows);
     }, 200);
     return ()=>{ cancel=true; clearTimeout(t); };

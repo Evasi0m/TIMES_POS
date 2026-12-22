@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { sb } from '../../../lib/supabase-client.js';
 import { classifySkuMatch, findSkuCandidates } from '../../../lib/fuzzy-match.js';
 import { fetchSkuPrefilter, PRODUCT_CATALOG_SELECT } from '../../../lib/product-catalog-cache.js';
-import { applyNameSearch, nameSearchFetchLimit, rankByName } from '../../../lib/name-search.js';
+import { fetchByName } from '../../../lib/name-search.js';
 import Icon from '../../ui/Icon.jsx';
 import { extractTikTokSkuKey } from './helpers.js';
 import { TTC_COPY, TTC_TIER_LABEL } from './copy.js';
@@ -274,10 +274,10 @@ export default function PosProductMatcher({
       const { data: byCode } = await sb.from('products')
         .select(PRODUCT_CATALOG_SELECT)
         .eq('barcode', t).limit(5);
-      const { data: byName } = await applyNameSearch(
-        sb.from('products').select(PRODUCT_CATALOG_SELECT), t,
-      ).limit(nameSearchFetchLimit(20));
-      const merged = [...(byCode || []), ...rankByName(byName, t, 20)];
+      const { data: byName } = await fetchByName(
+        () => sb.from('products').select(PRODUCT_CATALOG_SELECT), t, 20,
+      );
+      const merged = [...(byCode || []), ...byName];
       const seen = new Set();
       setSearchResults(merged.filter(p => !seen.has(p.id) && seen.add(p.id)));
     } finally {
