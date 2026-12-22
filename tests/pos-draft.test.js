@@ -39,6 +39,12 @@ describe('refreshCartLines', () => {
     expect(r.priceChanged).toEqual(['A']);
     expect(r.shortStock).toEqual(['A']);
   });
+  it('clears the device-price mark only once the server has answered for that line', () => {
+    const cart = [{ ...draft.cart[0], from_device: true }];
+    const row = { id: 1, retail_price: 120, cost_price: 60, current_stock: 9 };
+    expect(refreshCartLines(cart, [row]).cart[0]).not.toHaveProperty('from_device');
+    expect(refreshCartLines(cart, []).cart[0].from_device).toBe(true);
+  });
   it('leaves lines alone when the product was not returned', () => {
     expect(refreshCartLines(draft.cart, []).cart).toEqual(draft.cart);
   });

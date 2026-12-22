@@ -5274,7 +5274,10 @@ function POSView({ userId }) {
     };
     const showDeviceCopy = async () => {
       const local = await searchOfflineCatalog(q);
-      if (local) finish({ ...local, source: 'device' });
+      if (local) {
+        const mark = (p) => ({ ...p, from_device: true });
+        finish({ barcodeHit: local.barcodeHit && mark(local.barcodeHit), rows: local.rows.map(mark), source: 'device' });
+      }
       return !!local;
     };
     let slowTimer;
@@ -5306,22 +5309,43 @@ function POSView({ userId }) {
     if (!submitLockRef.current) savePosDraft(userId, draftRef.current);
   }, [userId, cart, channel, payment, netPrice, netReceived, platformOrderNo, deferNet, notes, taxInvoice, buyer]);
 
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+
+  // Compare the cart with the server's prices and stock. False = no answer yet.
+  const syncCartWithServer = useCallback(async () => {
+    const lines = draftRef.current.cart;
+    const { data, error } = await sb.from('products')
+      .select('id, retail_price, cost_price, current_stock')
+      .in('id', lines.map((l) => l.product_id));
+    // Never change a bill that is already being sent.
+    if (error || submitLockRef.current || !mountedRef.current) return false;
+    const { priceChanged, shortStock } = refreshCartLines(draftRef.current.cart, data);
+    setCart((c) => refreshCartLines(c, data).cart);
+    if (priceChanged.length) toast.push(`ราคาป้ายเปลี่ยน: ${priceChanged.join(', ')} — ปรับในตะกร้าให้แล้ว`, 'info');
+    if (shortStock.length) toast.push(`สต็อกไม่พอ: ${shortStock.join(', ')} — ตรวจก่อนชำระเงิน`, 'error');
+    return true;
+  }, [toast]);
+
   // Prices and stock may have moved while the bill was parked.
   useEffect(() => {
-    if (!draft) return undefined;
-    let cancelled = false;
-    (async () => {
-      const { data, error } = await sb.from('products')
-        .select('id, retail_price, cost_price, current_stock')
-        .in('id', draft.cart.map((l) => l.product_id));
-      if (cancelled || error) return;
-      const { priceChanged, shortStock } = refreshCartLines(draft.cart, data);
-      setCart((c) => refreshCartLines(c, data).cart);
-      if (priceChanged.length) toast.push(`ราคาป้ายเปลี่ยน: ${priceChanged.join(', ')} — ปรับในตะกร้าให้แล้ว`, 'info');
-      if (shortStock.length) toast.push(`สต็อกไม่พอ: ${shortStock.join(', ')} — ตรวจก่อนชำระเงิน`, 'error');
-    })();
-    return () => { cancelled = true; };
-  }, [draft, toast]);
+    if (draft && !draft.cart.some((l) => l.from_device)) syncCartWithServer();
+  }, [draft, syncCartWithServer]);
+
+  // Lines from the device copy may carry an old price: the bill says so (see
+  // PayButton) and we keep asking the server until it answers.
+  const devicePriceKey = cart.filter((l) => l.from_device).map((l) => l.product_id).join(',');
+  useEffect(() => {
+    if (!devicePriceKey) return undefined;
+    let stopped = false;
+    let timer;
+    const check = async () => {
+      const ok = await syncCartWithServer();
+      if (!ok && !stopped) timer = setTimeout(check, 5000);
+    };
+    check();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [devicePriceKey, syncCartWithServer]);
 
   // Show the line just added; the list scrolls inside the cart panel.
   const cartListRef = useRef(null);
@@ -5358,6 +5382,7 @@ function POSView({ userId }) {
         discount1_value: 0, discount1_type: null,
         discount2_value: 0, discount2_type: null,
         current_stock: stock,
+        ...(p.from_device ? { from_device: true } : null),
       }];
     });
     searchRef.current?.focus();
@@ -5420,6 +5445,7 @@ function POSView({ userId }) {
         current_stock: stock,
         quantity: qty,
         display_unit_price: null,
+        from_device: false,
       };
       return next;
     });
@@ -5871,6 +5897,12 @@ function POSView({ userId }) {
     : !buyerNameOk ? 'กรอกข้อมูลใบกำกับภาษี'
     : null;
   const PayButton = (
+    <>
+    {devicePriceKey && (
+      <div role="status" className="mb-2 px-3 py-2 rounded-lg text-sm leading-snug bg-warning/15 text-ink">
+        ราคาบางชิ้นมาจากในเครื่อง อาจไม่ล่าสุด — ตรวจราคาก่อนชำระเงิน
+      </div>
+    )}
     <button
       type="button"
       className={"btn-primary w-full !py-3 !text-base" + (!canSell || missingLabel ? " pay-blocked" : "")}
@@ -5881,6 +5913,7 @@ function POSView({ userId }) {
         : submitting ? 'กำลังบันทึก...'
         : missingLabel || `ชำระเงิน ${fmtTHB(grand)}`}
     </button>
+    </>
   );
 
   const CartContent = () => (

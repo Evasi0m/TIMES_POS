@@ -54,7 +54,8 @@ export function refreshCartLines(cart, products) {
     const stock = Number(p.current_stock) || 0;
     if (price !== Number(l.unit_price)) priceChanged.push(l.product_name);
     if (stock < l.quantity) shortStock.push(l.product_name);
-    return { ...l, unit_price: price, cost_price: Number(p.cost_price) || 0, current_stock: stock };
+    const { from_device: _checked, ...line } = l;
+    return { ...line, unit_price: price, cost_price: Number(p.cost_price) || 0, current_stock: stock };
   });
   return { cart: next, priceChanged, shortStock };
 }
