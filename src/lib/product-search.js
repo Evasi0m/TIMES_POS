@@ -2,7 +2,7 @@
 // POS uses searchPosProducts(); both share the forgiving name rule in name-search.js.
 
 import { PRODUCT_LIST_SELECT } from './product-catalog-cache.js';
-import { applyNameSearch, nameSearchFetchLimit, queryTokens, rankByName } from './name-search.js';
+import { fetchByName } from './name-search.js';
 import { searchOfflineCatalog } from './offline-catalog.js';
 
 export const PRODUCT_SEARCH_LIMIT = 50;
@@ -41,12 +41,8 @@ export async function searchProducts(sb, query, { limit = PRODUCT_SEARCH_LIMIT }
     return { data: (data || []).map(normalizeSearchRow), error };
   }
 
-  if (!queryTokens(q).length) return { data: [], error: null };
-  const { data, error } = await applyNameSearch(sb.from('products').select(SEARCH_SELECT), q)
-    .order('current_stock', { ascending: false })
-    .limit(nameSearchFetchLimit(limit));
-
-  return { data: rankByName(data, q, limit).map(normalizeSearchRow), error };
+  const { data, error } = await fetchByName(() => sb.from('products').select(SEARCH_SELECT), q, limit);
+  return { data: data.map(normalizeSearchRow), error };
 }
 
 /**
@@ -58,11 +54,10 @@ export async function searchPosProducts(sb, query, { limit = 20 } = {}) {
   const { data: hit, error: e1 } = await sb.from('products').select('*').eq('barcode', q).limit(1);
   if (e1) return { barcodeHit: null, rows: [], error: e1 };
   if (hit?.length) return { barcodeHit: hit[0], rows: [], error: null };
-  if (!queryTokens(q).length) return { barcodeHit: null, rows: [], error: null };
-  const { data, error } = await applyNameSearch(
-    sb.from('products').select('*, product_images(image_url,status,updated_at)'), q,
-  ).order('current_stock', { ascending: false }).limit(nameSearchFetchLimit(limit));
-  return { barcodeHit: null, rows: rankByName(data, q, limit), error };
+  const { data, error } = await fetchByName(
+    () => sb.from('products').select('*, product_images(image_url,status,updated_at)'), q, limit,
+  );
+  return { barcodeHit: null, rows: data, error };
 }
 
 /** Camera scan: one barcode, falling back to the device copy when offline. */
